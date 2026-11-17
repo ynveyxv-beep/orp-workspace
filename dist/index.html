@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Рабочая область ОРП</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f7ff;color:#112e58;font:16px system-ui,sans-serif}button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #178be4;outline-offset:3px}
+aside{position:fixed;inset:0 auto 0 0;width:min(300px,calc(100vw - 42px));background:white;border-right:1px solid #9fcdf3;padding:24px;overflow:auto;z-index:2;transform:translateX(-100%);visibility:hidden;transition:.2s}.rail{position:fixed;inset:0 auto 0 0;width:39px;z-index:3;pointer-events:none}.handle{position:absolute;left:0;top:40%;pointer-events:auto;border-radius:0 10px 10px 0;padding:16px 10px}.rail:has(details[open]) .handle{left:min(300px,calc(100vw - 42px))}.rail:has(details[open]) aside,.rail:focus-within aside:focus-within{transform:none;visibility:visible;pointer-events:auto}
+@media(hover:hover){.rail:hover aside{transform:none;visibility:visible;pointer-events:auto}.rail:hover .handle{left:min(300px,calc(100vw - 42px))}}
+main{max-width:1320px;margin:auto;padding:34px 32px 60px 64px}header{border-bottom:1px solid #b7d8f4;padding-bottom:18px;color:#435f83}.brand{font-weight:800;color:#1556c8;font-size:30px}h1{font-size:clamp(32px,5vw,58px);letter-spacing:-.045em;margin:32px 0 8px}p{color:#506683;margin:0 0 20px}h2{margin:0 0 14px}h3{margin:0 0 10px}section{margin-top:35px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.tile,.link,.column,.task{border:1px solid #a5cef2;border-radius:17px;background:white;padding:20px;color:inherit}.tile{text-align:left;position:relative;width:100%;min-height:205px}.tile:hover .inside,.tile:focus-visible .inside{filter:blur(2px);opacity:.65}.tile:hover .enter,.tile:focus-visible .enter{opacity:1}.tile:hover{background:#e2f1ff}.icon{display:grid;place-items:center;width:50px;height:50px;border-radius:12px;background:#dfedff;color:#1556c8;font-size:25px;margin-bottom:23px}.inside strong{display:block;font-size:20px;margin-bottom:8px}.inside small{color:#506683}.enter{position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);opacity:0;transition:opacity .18s}.primary,.enter{background:#1556c8;color:white;border:0;border-radius:10px;padding:11px 15px}.link{min-height:72px;display:flex;gap:10px;align-items:center;text-decoration:none;overflow-wrap:anywhere}.link:hover{background:#e2f1ff}.blank{border-style:dashed}.flat,.handle,.task button{border:1px solid #a5cef2;background:white;color:#1556c8}.flat,.task button{border-radius:8px;padding:6px 9px}nav{display:grid;gap:7px;margin:20px 0}nav button{text-align:left}.mini{border-top:1px solid #d5e6f5;padding-top:16px;margin-top:20px}.row{display:flex;align-items:center;justify-content:space-between;gap:8px}.mini ul{padding-left:18px;font-size:14px}.calendar{width:100%;border-collapse:collapse;text-align:center;font-size:12px}.calendar td,.calendar th{padding:6px 0}.today{background:#1556c8;color:white;border-radius:6px}.column{background:#e8f3ff;min-height:320px}.task{padding:12px;margin-top:9px}.task select{width:100%;margin-top:10px}.task p{font-size:13px;margin:6px 0}.task .row{align-items:flex-start}.task strong{overflow-wrap:anywhere}dialog{border:1px solid #a5cef2;border-radius:16px;color:#112e58;padding:24px;width:min(440px,calc(100% - 32px))}dialog::backdrop{background:#112e5860}form label{display:grid;gap:5px;margin:14px 0}input,select{border:1px solid #a5cef2;border-radius:8px;padding:8px;min-width:0}form footer{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}[hidden]{display:none!important}@media(max-width:730px){main{padding-left:52px;padding-right:14px}.grid{grid-template-columns:1fr}.tile{min-height:138px}.icon{margin-bottom:8px}.row{flex-wrap:wrap}}
+</style>
+<body>
+<div class="rail"><details id="menu"><summary class="handle" aria-label="Меню">☰</summary></details><aside>
+<div class="brand">ОРП</div><small>Рабочая область</small>
+<nav aria-label="Разделы" id="navigation"></nav>
+<div class="mini"><div class="row"><strong>Закреплённые задачи</strong><button class="flat" id="pins">Изменить</button></div><ul id="pinned"></ul></div>
+<div class="mini"><strong>Календарь</strong><div class="row"><button class="flat" id="prev" aria-label="Предыдущий месяц">‹</button><span id="month"></span><button class="flat" id="next" aria-label="Следующий месяц">›</button></div><table class="calendar" aria-label="Календарь"><thead><tr><th>Пн<th>Вт<th>Ср<th>Чт<th>Пт<th>Сб<th>Вс</thead><tbody id="days"></tbody></table></div>
+</aside></div>
+<main><header>ОРП / <span id="crumb">Главная</span></header><div id="view"></div></main>
+<dialog id="dialog"></dialog>
+<script>
+const $ = id => document.getElementById(id);
+const make = (tag,text,cls) => Object.assign(document.createElement(tag),{textContent:text,className:cls||''});
+const statuses = ['К выполнению','В работе','Готово'];
+const sections = {home:['Главная','','⌂'],planner:['Планировщик','Задачи, сроки и приоритеты','▤'],calculator:['Калькулятор нагрузки','Показатели отдела и аналитика','▥'],orbit:['Орбита','Отдельный раздел рабочей области','◎']};
+function load(key,fallback){try{return JSON.parse(localStorage.getItem('orp-workspace:'+key))??fallback}catch{return fallback}}
+function save(key,value){localStorage.setItem('orp-workspace:'+key,JSON.stringify(value))}
+let tasks=load('tasks',['Собрать свод за месяц','Проверить входящие','Обновить графики','Подготовить отчёт'].map((title,id)=>({id:String(id),title,status:id%3,date:''})));
+let pins=load('pins',tasks.slice(0,4).map(task=>task.id));
+let links=load('links',[]);
+let page='home';
+function button(text,cls,action){const node=make('button',text,cls);node.type='button';node.onclick=action;return node}
+function navigate(key){page=key;$('menu').open=false;render()}
+for(const [key,[title]] of Object.entries(sections)) $('navigation').append(button(title,'flat',()=>navigate(key)));
+function render(){
+  const [title,subtitle]=sections[page];
+  $('crumb').textContent=title;
+  const root=$('view');
+  root.replaceChildren(make('h1',page==='home'?'Рабочая область ОРП':title),make('p',page==='home'?'Выберите раздел, чтобы начать работу':subtitle));
+  $('pinned').replaceChildren(...pins.map(id=>tasks.find(task=>task.id===id)).filter(Boolean).map(task=>make('li',task.title)));
+  if(!pins.length)$('pinned').append(make('li','Выберите задачи в планировщике'));
+  if(page==='home') showHome(root);
+  if(page==='planner') showPlanner(root);
+  if(page==='calculator'||page==='orbit') root.append(make('p',page==='calculator'?'Подключим существующий калькулятор при объединении проектов.':'Сценарий работы в «Орбите» уточним отдельно.'));
+}
+function showHome(root){
+  const grid=make('div','','grid');
+  for(const key of ['planner','calculator','orbit']){
+    const [title,description,icon]=sections[key];
+    const tile=button('','tile',()=>navigate(key));
+    const inside=make('div','','inside');
+    inside.append(make('span',icon,'icon'),make('strong',title),make('small',description));
+    tile.append(inside,make('span','Войти →','enter'));grid.append(tile);
+  }
+  const shelf=make('section');shelf.append(make('h2','Быстрые ссылки'));
+  const items=make('div','','grid');
+  links.forEach((item,index)=>{
+    const link=make('a','↗ '+item.title,'link');
+    link.href=item.url;link.target='_blank';link.rel='noopener noreferrer';
+    const row=make('div');
+    row.append(link,button('Удалить','flat',()=>{links.splice(index,1);save('links',links);render()}));items.append(row);
+  });
+  items.append(button('+ Добавить ссылку','link blank',addLink));
+  shelf.append(items);root.append(grid,shelf);
+}
+function showPlanner(root){
+  root.append(button('+ Новая задача','primary',addTask));
+  const board=make('section','','grid');
+  statuses.forEach((status,index)=>{
+    const col=make('div','','column');col.append(make('h3',status));
+    for(const task of tasks.filter(task=>task.status===index)){
+      const card=make('article','','task');
+      const row=make('div','','row');
+      row.append(make('strong',task.title),button('Удалить','flat',()=>{if(!confirm('Удалить задачу?'))return;tasks=tasks.filter(t=>t.id!==task.id);pins=pins.filter(id=>id!==task.id);save('tasks',tasks);save('pins',pins);render()}));
+      const select=make('select');select.setAttribute('aria-label','Статус: '+task.title);
+      statuses.forEach((s,i)=>{const option=make('option',s);option.value=i;select.append(option)});
+      select.value=task.status;select.onchange=()=>{task.status=Number(select.value);save('tasks',tasks);render()};
+      card.append(row,make('p',task.date?'Срок: '+task.date:'Без срока'),select);col.append(card);
+    }
+    board.append(col);
+  });root.append(board);
+}
+function form(title,fields,submit){
+  const dialog=$('dialog'),body=make('form');
+  body.append(make('h2',title),...fields);
+  const foot=make('footer'),done=make('button','Сохранить','primary');
+  done.type='submit';
+  foot.append(button('Отмена','flat',()=>dialog.close()),done);body.append(foot);
+  body.onsubmit=event=>{event.preventDefault();if(submit()!==false){dialog.close();render()}};
+  dialog.replaceChildren(body);dialog.showModal();
+}
+function field(label,type,required){
+  const wrapper=make('label',label);
+  const input=make('input');input.type=type;input.required=required;wrapper.append(input);return [wrapper,input];
+}
+function addTask(){
+  const [a,title]=field('Название','text',true),[b,date]=field('Срок','date',false);
+  form('Новая задача',[a,b],()=>{if(!title.value.trim())return false;tasks.push({id:String(Date.now()),title:title.value.trim(),status:0,date:date.value});save('tasks',tasks)});
+}
+function addLink(){
+  const [a,title]=field('Название','text',true),[b,url]=field('Адрес','url',true);
+  url.placeholder='https://';
+  url.oninput=()=>url.setCustomValidity('');
+  form('Добавить ссылку',[a,b],()=>{if(!title.value.trim())return false;const parsed=new URL(url.value);if(!['http:','https:'].includes(parsed.protocol)){url.setCustomValidity('Введите адрес HTTP или HTTPS');url.reportValidity();return false}links.push({title:title.value.trim(),url:parsed.href});save('links',links)});
+}
+$('pins').onclick=()=>{
+  const choices=tasks.map(task=>{const label=make('label',task.title);const box=make('input');box.type='checkbox';box.checked=pins.includes(task.id);label.prepend(box);return {label,box,id:task.id}});
+  const note=make('p','Можно закрепить до четырёх задач.');
+  form('Закреплённые задачи',[note,...choices.map(choice=>choice.label)],()=>{const next=choices.filter(choice=>choice.box.checked).map(choice=>choice.id);if(next.length>4){note.textContent='Выбери не больше четырёх задач.';return false}pins=next;save('pins',pins)});
+};
+const now=new Date();
+const month=new Date(now.getFullYear(),now.getMonth(),1);
+function calendar(){
+  $('month').textContent=new Intl.DateTimeFormat('ru',{month:'long',year:'numeric'}).format(month);
+  $('days').replaceChildren();
+  const start=(month.getDay()+6)%7,last=new Date(month.getFullYear(),month.getMonth()+1,0).getDate();
+  for(let i=0;i<start+last;i+=7){
+    const row=make('tr');
+    for(let j=0;j<7;j++){const day=i+j-start+1;const active=day===now.getDate()&&month.getMonth()===now.getMonth()&&month.getFullYear()===now.getFullYear();row.append(make('td',day>0&&day<=last?String(day):'',active?'today':''))}
+    $('days').append(row);
+  }
+}
+$('prev').onclick=()=>{month.setMonth(month.getMonth()-1);calendar()};
+$('next').onclick=()=>{month.setMonth(month.getMonth()+1);calendar()};
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('dialog').open)$('menu').open=false});
+render();calendar();
+</script>
+</body>
+</html>
