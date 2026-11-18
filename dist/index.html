@@ -9,7 +9,7 @@ aside{position:fixed;inset:0 auto 0 0;width:min(300px,calc(100vw - 42px));backgr
 @media(hover:hover){.rail:hover aside{transform:none;visibility:visible;pointer-events:auto}.rail:hover .handle{left:min(300px,calc(100vw - 42px))}}
 main{max-width:1320px;margin:auto;padding:34px 32px 60px 64px}.brand{font-weight:800;color:#1556c8;font-size:30px}h1{font-size:clamp(32px,5vw,58px);letter-spacing:-.045em;margin:32px 0 8px}p{color:#506683;margin:0 0 20px}h2{margin:0 0 14px}h3{margin:0 0 10px}section{margin-top:35px}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.tile,.link,.column,.task{border:1px solid #a5cef2;border-radius:17px;background:white;padding:20px;color:inherit}.tile{text-align:left;position:relative;width:100%;min-height:205px}.tile:hover .inside,.tile:focus-visible .inside{filter:blur(2px);opacity:.65}.tile:hover .enter,.tile:focus-visible .enter{opacity:1}.tile:hover{background:#e2f1ff}.icon{display:grid;place-items:center;width:50px;height:50px;border-radius:12px;background:#dfedff;color:#1556c8;font-size:25px;margin-bottom:23px}.inside strong{display:block;font-size:20px;margin-bottom:8px}.inside small{color:#506683}.enter{position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);opacity:0;transition:opacity .18s}.primary,.enter{background:#1556c8;color:white;border:0;border-radius:10px;padding:11px 15px}.link{min-height:72px;display:flex;gap:10px;align-items:center;text-decoration:none;overflow-wrap:anywhere}.link:hover{background:#e2f1ff}.blank{border-style:dashed}.flat,.handle,.task button{border:1px solid #a5cef2;background:white;color:#1556c8}.flat,.task button{border-radius:8px;padding:6px 9px}nav{display:grid;gap:7px;margin:20px 0}nav button{text-align:left}.mini{border-top:1px solid #d5e6f5;padding-top:16px;margin-top:20px}.row{display:flex;align-items:center;justify-content:space-between;gap:8px}.mini ul{padding-left:18px;font-size:14px}.calendar{width:100%;border-collapse:collapse;text-align:center;font-size:12px}.calendar td,.calendar th{padding:6px 0}.today{background:#1556c8;color:white;border-radius:6px}.column{background:#e8f3ff;min-height:320px}.task{padding:12px;margin-top:9px}.task select{width:100%;margin-top:10px}.task p{font-size:13px;margin:6px 0}.task .row{align-items:flex-start}.task strong{overflow-wrap:anywhere}dialog{border:1px solid #a5cef2;border-radius:16px;color:#112e58;padding:24px;width:min(440px,calc(100% - 32px))}dialog::backdrop{background:#112e5860}form label{display:grid;gap:5px;margin:14px 0}input,select{border:1px solid #a5cef2;border-radius:8px;padding:8px;min-width:0}form footer{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}[hidden]{display:none!important}@media(max-width:730px){main{padding-left:52px;padding-right:14px}.grid{grid-template-columns:1fr}.tile{min-height:138px}.icon{margin-bottom:8px}.row{flex-wrap:wrap}}
-</style>
+.task-scroll{overflow:auto}.task-table{width:100%;border-collapse:collapse;background:white}.task-table td,.task-table th{text-align:left;padding:12px;border-bottom:1px solid #a5cef2}.task-actions{display:flex;gap:6px;flex-wrap:wrap}.priority{display:block;color:#9e251d;font-weight:bold;margin-top:5px}</style>
 <body>
 <div class="rail"><details id="menu"><summary class="handle" aria-label="Меню">☰</summary></details><aside>
 <div class="brand">ОРП</div><small>Рабочая область</small>
@@ -26,8 +26,8 @@ const statuses = ['К выполнению','В работе','Готово'];
 const sections = {home:['Главная','','⌂'],planner:['Планировщик','Задачи, сроки и приоритеты','▤'],calculator:['Калькулятор нагрузки','Показатели отдела и аналитика','▥'],orbit:['Орбита','Отдельный раздел рабочей области','◎']};
 function load(key,fallback){try{return JSON.parse(localStorage.getItem('orp-workspace:'+key))??fallback}catch{return fallback}}
 function save(key,value){localStorage.setItem('orp-workspace:'+key,JSON.stringify(value))}
-let tasks=load('tasks',['Собрать свод за месяц','Проверить входящие','Обновить графики','Подготовить отчёт'].map((title,id)=>({id:String(id),title,status:id%3,date:''})));
-let pins=load('pins',tasks.slice(0,4).map(task=>task.id));
+let tasks=[];
+let pins=[];
 let links=load('links',[]);
 let page='home';
 function button(text,cls,action){const node=make('button',text,cls);node.type='button';node.onclick=action;return node}
@@ -36,6 +36,8 @@ for(const [key,[title]] of Object.entries(sections)) $('navigation').append(butt
 function render(){
   const [title,subtitle]=sections[page];
   const root=$('view');
+  document.querySelector('.rail').hidden=!state;
+  if(!state){root.replaceChildren(make('h1','Рабочая область ОРП'));loginScreen(root);return}
   root.replaceChildren(make('h1',page==='home'?'Рабочая область ОРП':title),make('p',page==='home'?'Выберите раздел, чтобы начать работу':subtitle));
   $('pinned').replaceChildren(...pins.map(id=>tasks.find(task=>task.id===id)).filter(Boolean).map(task=>make('li',task.title)));
   if(!pins.length)$('pinned').append(make('li','Выберите задачи в планировщике'));
@@ -63,22 +65,76 @@ function showHome(root){
   items.append(button('+ Добавить ссылку','link blank',addLink));
   shelf.append(items);root.append(grid,shelf);
 }
+let state=null, category='mine';
+const current=()=>state.users.find(user=>user.id===state.me);
+const username=id=>state.users.find(user=>user.id===id)?.login||'Не назначен';
+async function api(path,body){
+  const response=await fetch('/api/'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const result=await response.json();
+  if(!response.ok)throw new Error(result.error);
+  return result;
+}
+async function refresh(){state=await api('state');pins=load('pins:'+state.me,[]);tasks=state.tasks.map(task=>({...task,id:String(task.id)}));render()}
+async function change(payload){try{await api('tasks',payload);await refresh()}catch(error){alert(error.message)}}
+function loginScreen(root){
+  const [a,login]=field('Логин','text',true),[b,password]=field('Пароль','password',true);
+  const f=make('form'),submit=make('button','Войти','primary'),message=make('p');
+  f.append(a,b,submit,message);root.append(f);
+  f.onsubmit=async event=>{event.preventDefault();try{await api('login',{login:login.value,password:password.value});await refresh()}catch(error){message.textContent=error.message}};
+}
+function taskEditor(task){
+  const [a,title]=field('Название','text',true),[b,due]=field('Срок','date',false),[c,important]=field('Очень важная','checkbox',false);
+  const assignee=make('select'),label=make('label','Исполнитель');
+  label.append(assignee);
+  const options=[{id:'',login:'Не назначен'},...state.users.filter(user=>user.id===state.me||user.role<current().role)];
+  for(const user of options){const option=make('option',user.login);option.value=user.id;assignee.append(option)}
+  title.maxLength=200;title.value=task?.title||'';due.value=task?.due||'';important.checked=Boolean(task?.important);
+  assignee.value=task?task.assignee??'':state.me;
+  form(task?'Изменить задачу':'Новая задача',[a,b,label,c],()=>{if(!title.value.trim())return false;change({action:task?'edit':'create',id:task?.id,title:title.value,due:due.value,assignee:assignee.value||null,important:important.checked})});
+}
 function showPlanner(root){
-  root.append(button('+ Новая задача','primary',addTask));
-  const board=make('section','','grid');
-  statuses.forEach((status,index)=>{
-    const col=make('div','','column');col.append(make('h3',status));
-    for(const task of tasks.filter(task=>task.status===index)){
-      const card=make('article','','task');
-      const row=make('div','','row');
-      row.append(make('strong',task.title),button('Удалить','flat',()=>{if(!confirm('Удалить задачу?'))return;tasks=tasks.filter(t=>t.id!==task.id);pins=pins.filter(id=>id!==task.id);save('tasks',tasks);save('pins',pins);render()}));
+  if(!state){loginScreen(root);return}
+  const me=current(), row=make('div','','row');
+  row.append(make('p',me.login+' · '+state.roles[me.role]),button('Выйти','flat',async()=>{try{await api('logout',{});state=null;tasks=[];pins=[];category='mine';page='home';render()}catch(error){alert(error.message)}}));
+  root.append(row,button('+ Новая задача','primary',()=>taskEditor()));
+  const tabs=make('nav');
+  const options=[['mine','Мои задачи'],['shared','Общая таблица'],['open','Неназначенные']];
+  if(me.role>=2)options.push(['all','Все задачи']);
+  for(const [key,title] of options){const tab=button(title,category===key?'primary':'flat',()=>{category=key;render()});tab.setAttribute('aria-pressed',String(category===key));tabs.append(tab)}
+  if(category==='all'&&me.role<2)category='mine';
+  root.append(tabs);
+  const list=state.tasks.filter(task=>({mine:task.author===me.id||task.assignee===me.id,shared:task.published,open:task.assignee===null,all:true})[category]);
+  const table=make('table','','task-table'),header=table.createTHead().insertRow();
+  for(const name of ['Задача','Срок','Исполнитель','Статус','Действия'])header.append(make('th',name));
+  const rows=table.createTBody();
+  for(const task of list){
+    const tr=rows.insertRow(), cell=tr.insertCell(), actions=make('div','','task-actions');
+    cell.append(make('strong',task.title));
+    if(task.important)cell.append(make('span','Очень важная','priority'));
+    tr.insertCell().textContent=task.due||'—';
+    tr.insertCell().textContent=username(task.assignee);
+    const status=tr.insertCell();
+    if(task.assignee===me.id){
       const select=make('select');select.setAttribute('aria-label','Статус: '+task.title);
-      statuses.forEach((s,i)=>{const option=make('option',s);option.value=i;select.append(option)});
-      select.value=task.status;select.onchange=()=>{task.status=Number(select.value);save('tasks',tasks);render()};
-      card.append(row,make('p',task.date?'Срок: '+task.date:'Без срока'),select);col.append(card);
+      statuses.forEach((name,index)=>{const opt=make('option',name);opt.value=index;select.append(opt)});
+      select.value=task.status;select.onchange=()=>change({id:task.id,action:'status',status:Number(select.value)});status.append(select);
+    }else status.textContent=statuses[task.status];
+    tr.insertCell().append(actions);
+    if(task.author===me.id)actions.append(button('Изменить','flat',()=>taskEditor(task)));
+    if(me.role>=2)actions.append(button(task.published?'Снять с публикации':'Опубликовать','flat',()=>change({id:task.id,action:'publish',published:!task.published})));
+    if(task.assignee===null){
+      const own=state.claims.find(c=>c.task_id===task.id&&c.user_id===me.id);
+      actions.append(own?make('span',own.state==='pending'?'Заявка подана':'Заявка отклонена'):button('Хочу взять','flat',()=>change({id:task.id,action:'claim'})));
+      if(task.author===me.id)for(const claim of state.claims.filter(c=>c.task_id===task.id&&c.state==='pending')){
+        const candidate=state.users.find(user=>user.id===claim.user_id);
+        actions.append(make('span','Заявка: '+candidate.login));
+        if(candidate.id===me.id||candidate.role<me.role)actions.append(button('Одобрить','flat',()=>change({id:task.id,action:'approve',user:candidate.id})));
+        actions.append(button('Отклонить','flat',()=>change({id:task.id,action:'reject',user:candidate.id})));
+      }
     }
-    board.append(col);
-  });root.append(board);
+  }
+  if(!list.length)root.append(make('p','В этой таблице пока нет задач'));
+  else {const scroll=make('div','','task-scroll');scroll.append(table);root.append(scroll)}
 }
 function form(title,fields,submit){
   const dialog=$('dialog'),body=make('form');
@@ -93,10 +149,6 @@ function field(label,type,required){
   const wrapper=make('label',label);
   const input=make('input');input.type=type;input.required=required;wrapper.append(input);return [wrapper,input];
 }
-function addTask(){
-  const [a,title]=field('Название','text',true),[b,date]=field('Срок','date',false);
-  form('Новая задача',[a,b],()=>{if(!title.value.trim())return false;tasks.push({id:String(Date.now()),title:title.value.trim(),status:0,date:date.value});save('tasks',tasks)});
-}
 function addLink(){
   const [a,title]=field('Название','text',true),[b,url]=field('Адрес','url',true);
   url.placeholder='https://';
@@ -106,7 +158,7 @@ function addLink(){
 $('pins').onclick=()=>{
   const choices=tasks.map(task=>{const label=make('label',task.title);const box=make('input');box.type='checkbox';box.checked=pins.includes(task.id);label.prepend(box);return {label,box,id:task.id}});
   const note=make('p','Можно закрепить до четырёх задач.');
-  form('Закреплённые задачи',[note,...choices.map(choice=>choice.label)],()=>{const next=choices.filter(choice=>choice.box.checked).map(choice=>choice.id);if(next.length>4){note.textContent='Выбери не больше четырёх задач.';return false}pins=next;save('pins',pins)});
+  form('Закреплённые задачи',[note,...choices.map(choice=>choice.label)],()=>{const next=choices.filter(choice=>choice.box.checked).map(choice=>choice.id);if(next.length>4){note.textContent='Выбери не больше четырёх задач.';return false}pins=next;save('pins:'+state.me,pins)});
 };
 const now=new Date();
 const month=new Date(now.getFullYear(),now.getMonth(),1);
@@ -124,6 +176,7 @@ $('prev').onclick=()=>{month.setMonth(month.getMonth()-1);calendar()};
 $('next').onclick=()=>{month.setMonth(month.getMonth()+1);calendar()};
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('dialog').open)$('menu').open=false});
 render();calendar();
+refresh().catch(()=>{});
 </script>
 </body>
 </html>

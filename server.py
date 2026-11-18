@@ -1,0 +1,228 @@
+import argparse
+import getpass
+import hashlib
+import hmac
+import json
+import secrets
+import sqlite3
+import time
+from datetime import date
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+ROLES = ("Младший специалист", "Специалист", "Ведущий специалист", "Главный специалист")
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, login TEXT UNIQUE NOT NULL, password TEXT NOT NULL, role INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users, expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY, title TEXT NOT NULL, due TEXT NOT NULL, author INTEGER NOT NULL REFERENCES users, assignee INTEGER REFERENCES users, status INTEGER NOT NULL DEFAULT 0, important INTEGER NOT NULL, published INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS claims(task_id INTEGER REFERENCES tasks, user_id INTEGER REFERENCES users, state TEXT NOT NULL DEFAULT 'pending', PRIMARY KEY(task_id,user_id));
+"""
+
+def password_hash(password, salt):
+    return hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=16384, r=8, p=1).hex()
+
+def connect():
+    db = sqlite3.connect(ROOT / "workspace.sqlite3")
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys = ON")
+    return db
+
+def can_assign(actor, target):
+    return actor["id"] == target["id"] or actor["role"] > target["role"]
+
+def token_key(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+class Handler(BaseHTTPRequestHandler):
+    def reply(self, code, value, cookie=None):
+        data = json.dumps(value, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        if cookie:
+            self.send_header("Set-Cookie", cookie)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.path == "/api/state":
+            self.api()
+        elif self.path == "/":
+            data = (ROOT / "dist/index.html").read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        else:
+            self.send_error(404)
+
+    def do_POST(self):
+        if not self.path.startswith("/api/") or self.headers.get_content_type() != "application/json":
+            self.reply(415, {"error": "Ожидается JSON"})
+            return
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 < size <= 8192 or self.headers.get("Transfer-Encoding"):
+                raise ValueError
+            body = json.loads(self.rfile.read(size))
+            if not isinstance(body, dict):
+                raise ValueError
+        except (ValueError, UnicodeError):
+            self.reply(400, {"error": "Некорректные данные"})
+            return
+        self.api(body)
+
+    def api(self, body=None):
+        cookies = SimpleCookie()
+        cookies.load(self.headers.get("Cookie", ""))
+        token = cookies.get("orp_session")
+        key = token_key(token.value) if token else ""
+        db = connect()
+        try:
+            with db:
+                db.execute("BEGIN IMMEDIATE" if body is not None else "BEGIN")
+                actor = db.execute(
+                    "SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?",
+                    (key, int(time.time())),
+                ).fetchone()
+                result, cookie = self.dispatch(db, actor, key, body)
+            self.reply(200, result, cookie)
+        except PermissionError as error:
+            self.reply(403, {"error": str(error)})
+        except (ValueError, TypeError, KeyError, OverflowError) as error:
+            self.reply(400, {"error": str(error) or "Некорректные данные"})
+        finally:
+            db.close()
+
+    def dispatch(self, db, actor, key, body):
+        cookie_flags = "; Path=/; HttpOnly; SameSite=Strict"
+        if self.server.secure_cookie:
+            cookie_flags += "; Secure"
+        if self.path == "/api/login" and body is not None:
+            login, password = body.get("login"), body.get("password")
+            if not isinstance(login, str) or not isinstance(password, str) or len(password) > 256:
+                raise PermissionError("Неверный логин или пароль")
+            user = db.execute("SELECT * FROM users WHERE login=?", (login.strip(),)).fetchone()
+            salt, expected = user["password"].split(":") if user else ("0"*32, "0"*128)
+            if not hmac.compare_digest(password_hash(password, salt), expected) or not user:
+                raise PermissionError("Неверный логин или пароль")
+            token = secrets.token_urlsafe(32)
+            now = int(time.time())
+            db.execute("DELETE FROM sessions WHERE token=? OR expires<=?", (key, now))
+            db.execute("INSERT INTO sessions VALUES(?,?,?)", (token_key(token), user["id"], now + 28800))
+            return {}, "orp_session=" + token + cookie_flags
+        if actor is None:
+            raise PermissionError("Войдите в рабочую область")
+        if self.path == "/api/logout" and body is not None:
+            db.execute("DELETE FROM sessions WHERE token=?", (key,))
+            return {}, "orp_session=; Max-Age=0" + cookie_flags
+        if self.path == "/api/state" and body is None:
+            users = [dict(row) for row in db.execute("SELECT id,login,role FROM users ORDER BY login")]
+            tasks = [dict(row) for row in db.execute(
+                """SELECT * FROM tasks WHERE author=? OR assignee=? OR assignee IS NULL OR published=1 OR ?
+                ORDER BY important DESC, NULLIF(due,'') IS NULL, due, id DESC""",
+                (actor["id"], actor["id"], actor["role"] >= 2))]
+            claims = [dict(row) for row in db.execute(
+                """SELECT c.* FROM claims c JOIN tasks t ON t.id=c.task_id
+                WHERE t.author=? OR c.user_id=?""", (actor["id"], actor["id"]))]
+            return {"me": actor["id"], "users": users, "tasks": tasks, "claims": claims, "roles": ROLES}, None
+        if self.path != "/api/tasks" or body is None:
+            raise ValueError("Неизвестная операция")
+        self.update_task(db, actor, body)
+        return {}, None
+
+    def update_task(self, db, actor, body):
+        action = body["action"]
+        def assignee(value):
+            if value is None:
+                return None
+            user = db.execute("SELECT * FROM users WHERE id=?", (int(value),)).fetchone()
+            if not user or not can_assign(actor, user):
+                raise PermissionError("Назначение вне вашей иерархии")
+            return user["id"]
+
+        if action in {"create", "edit"}:
+            title, due = body["title"], body.get("due", "")
+            if not isinstance(title, str) or not isinstance(due, str):
+                raise ValueError("Некорректное название или срок")
+            title = title.strip()
+            if not title or len(title) > 200:
+                raise ValueError("Введите название длиной до 200 символов")
+            if due:
+                date.fromisoformat(due)
+            target = assignee(body.get("assignee"))
+            important = body.get("important") is True
+            if action == "create":
+                db.execute("INSERT INTO tasks(title,due,author,assignee,important) VALUES(?,?,?,?,?)",
+                           (title, due, actor["id"], target, important))
+            else:
+                task_id = int(body["id"])
+                task = db.execute("SELECT * FROM tasks WHERE id=? AND author=?", (task_id, actor["id"])).fetchone()
+                if not task:
+                    raise PermissionError("Задачу может изменить только автор")
+                db.execute("UPDATE tasks SET title=?,due=?,assignee=?,important=?,status=? WHERE id=?",
+                           (title, due, target, important, task["status"] if task["assignee"] == target else 0, task_id))
+                if target is not None:
+                    db.execute("UPDATE claims SET state='rejected' WHERE task_id=? AND state='pending'", (task_id,))
+            return
+
+        task_id = int(body["id"])
+        task = db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
+        if not task:
+            raise ValueError("Задача не найдена")
+        if action == "publish" and actor["role"] >= 2:
+            db.execute("UPDATE tasks SET published=? WHERE id=?", (body.get("published") is True, task_id))
+        elif action == "status" and task["assignee"] == actor["id"]:
+            status = int(body["status"])
+            if status not in range(3):
+                raise ValueError("Неизвестный статус")
+            db.execute("UPDATE tasks SET status=? WHERE id=?", (status, task_id))
+        elif action == "claim" and task["assignee"] is None:
+            db.execute("INSERT OR IGNORE INTO claims(task_id,user_id) VALUES(?,?)", (task_id, actor["id"]))
+        elif action in {"approve", "reject"} and task["author"] == actor["id"] and task["assignee"] is None:
+            candidate = int(body["user"])
+            claim = db.execute("SELECT state FROM claims WHERE task_id=? AND user_id=?", (task_id, candidate)).fetchone()
+            if not claim or claim["state"] != "pending":
+                raise ValueError("Заявка уже закрыта или отсутствует")
+            if action == "approve":
+                db.execute("UPDATE tasks SET assignee=? WHERE id=?", (assignee(candidate), task_id))
+                db.execute("UPDATE claims SET state='rejected' WHERE task_id=? AND state='pending'", (task_id,))
+            db.execute("UPDATE claims SET state=? WHERE task_id=? AND user_id=?",
+                       ("approved" if action == "approve" else "rejected", task_id, candidate))
+        else:
+            raise PermissionError("Операция недоступна")
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--add-user", nargs=2, metavar=("LOGIN", "ROLE"))
+    parser.add_argument("--port", type=int, default=8790)
+    parser.add_argument("--secure-cookie", action="store_true")
+    args = parser.parse_args()
+    db = connect()
+    try:
+        with db:
+            db.executescript(SCHEMA)
+            if args.add_user:
+                login, role = args.add_user
+                if not login.strip() or role not in {"0", "1", "2", "3"}:
+                    parser.error("Укажите логин и роль 0–3")
+                password = getpass.getpass("Password: ")
+                if not 12 <= len(password) <= 256:
+                    parser.error("Пароль должен содержать 12–256 символов")
+                salt = secrets.token_hex(16)
+                db.execute("INSERT INTO users(login,password,role) VALUES(?,?,?)",
+                           (login.strip(), salt + ":" + password_hash(password, salt), int(role)))
+                return
+    finally:
+        db.close()
+    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+        server.secure_cookie = args.secure_cookie
+        print(f"http://127.0.0.1:{args.port}/", flush=True)
+        server.serve_forever()
+
+if __name__ == "__main__":
+    main()
