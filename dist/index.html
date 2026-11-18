@@ -9,7 +9,7 @@ aside{position:fixed;inset:0 auto 0 0;width:min(300px,calc(100vw - 42px));backgr
 @media(hover:hover){.rail:hover aside{transform:none;visibility:visible;pointer-events:auto}.rail:hover .handle{left:min(300px,calc(100vw - 42px))}}
 main{max-width:1320px;margin:auto;padding:34px 32px 60px 64px}.brand{font-weight:800;color:#1556c8;font-size:30px}h1{font-size:clamp(32px,5vw,58px);letter-spacing:-.045em;margin:32px 0 8px}p{color:#506683;margin:0 0 20px}h2{margin:0 0 14px}h3{margin:0 0 10px}section{margin-top:35px}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.tile,.link,.column,.task{border:1px solid #a5cef2;border-radius:17px;background:white;padding:20px;color:inherit}.tile{text-align:left;position:relative;width:100%;min-height:205px}.tile:hover .inside,.tile:focus-visible .inside{filter:blur(2px);opacity:.65}.tile:hover .enter,.tile:focus-visible .enter{opacity:1}.tile:hover{background:#e2f1ff}.icon{display:grid;place-items:center;width:50px;height:50px;border-radius:12px;background:#dfedff;color:#1556c8;font-size:25px;margin-bottom:23px}.inside strong{display:block;font-size:20px;margin-bottom:8px}.inside small{color:#506683}.enter{position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);opacity:0;transition:opacity .18s}.primary,.enter{background:#1556c8;color:white;border:0;border-radius:10px;padding:11px 15px}.link{min-height:72px;display:flex;gap:10px;align-items:center;text-decoration:none;overflow-wrap:anywhere}.link:hover{background:#e2f1ff}.blank{border-style:dashed}.flat,.handle,.task button{border:1px solid #a5cef2;background:white;color:#1556c8}.flat,.task button{border-radius:8px;padding:6px 9px}nav{display:grid;gap:7px;margin:20px 0}nav button{text-align:left}.mini{border-top:1px solid #d5e6f5;padding-top:16px;margin-top:20px}.row{display:flex;align-items:center;justify-content:space-between;gap:8px}.mini ul{padding-left:18px;font-size:14px}.calendar{width:100%;border-collapse:collapse;text-align:center;font-size:12px}.calendar td,.calendar th{padding:6px 0}.today{background:#1556c8;color:white;border-radius:6px}.column{background:#e8f3ff;min-height:320px}.task{padding:12px;margin-top:9px}.task select{width:100%;margin-top:10px}.task p{font-size:13px;margin:6px 0}.task .row{align-items:flex-start}.task strong{overflow-wrap:anywhere}dialog{border:1px solid #a5cef2;border-radius:16px;color:#112e58;padding:24px;width:min(440px,calc(100% - 32px))}dialog::backdrop{background:#112e5860}form label{display:grid;gap:5px;margin:14px 0}input,select{border:1px solid #a5cef2;border-radius:8px;padding:8px;min-width:0}form footer{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}[hidden]{display:none!important}@media(max-width:730px){main{padding-left:52px;padding-right:14px}.grid{grid-template-columns:1fr}.tile{min-height:138px}.icon{margin-bottom:8px}.row{flex-wrap:wrap}}
-.task-scroll{overflow:auto}.task-table{width:100%;border-collapse:collapse;background:white}.task-table td,.task-table th{text-align:left;padding:12px;border-bottom:1px solid #a5cef2}.task-actions{display:flex;gap:6px;flex-wrap:wrap}.priority{display:block;color:#9e251d;font-weight:bold;margin-top:5px}</style>
+.task-scroll{overflow:auto}.task-table{width:100%;border-collapse:collapse;background:white}.task-table td,.task-table th{text-align:left;padding:12px;border-bottom:1px solid #a5cef2}.task-actions{display:flex;gap:6px;flex-wrap:wrap}.priority{display:block;color:#9e251d;font-weight:bold;margin-top:5px}.planner-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px;margin-top:18px}.planner-card{padding:20px;border:1px solid #a5cef2;border-radius:16px;background:white;overflow-wrap:anywhere}.planner-card p{margin:7px 0}.planner-card .task-actions{margin-top:14px}.deadline{margin:14px 0}.deadline progress{width:100%;accent-color:#1556c8}</style>
 <body>
 <div class="rail"><details id="menu"><summary class="handle" aria-label="Меню">☰</summary></details><aside>
 <div class="brand">ОРП</div><small>Рабочая область</small>
@@ -31,7 +31,7 @@ let pins=[];
 let links=load('links',[]);
 let page='home';
 function button(text,cls,action){const node=make('button',text,cls);node.type='button';node.onclick=action;return node}
-function navigate(key){page=key;$('menu').open=false;render()}
+function navigate(key){page=key;if(key==='planner')category='mine';$('menu').open=false;render()}
 for(const [key,[title]] of Object.entries(sections)) $('navigation').append(button(title,'flat',()=>navigate(key)));
 function render(){
   const [title,subtitle]=sections[page];
@@ -90,7 +90,8 @@ function taskEditor(task){
   for(const user of options){const option=make('option',user.login);option.value=user.id;assignee.append(option)}
   title.maxLength=200;title.value=task?.title||'';due.value=task?.due||'';important.checked=Boolean(task?.important);
   assignee.value=task?task.assignee??'':state.me;
-  form(task?'Изменить задачу':'Новая задача',[a,b,label,c],()=>{if(!title.value.trim())return false;change({action:task?'edit':'create',id:task?.id,title:title.value,due:due.value,assignee:assignee.value||null,important:important.checked})});
+  form(task?'Изменить задачу':'Новая задача',[a,b,label,c],async()=>{if(!title.value.trim()){title.setCustomValidity('Введите название задачи');title.reportValidity();return false}await api('tasks',{action:task?'edit':'create',id:task?.id,title:title.value,due:due.value,assignee:assignee.value||null,important:important.checked});await refresh()});
+  title.oninput=()=>title.setCustomValidity('');
 }
 function showPlanner(root){
   if(!state){loginScreen(root);return}
@@ -104,6 +105,7 @@ function showPlanner(root){
   if(category==='all'&&me.role<2)category='mine';
   root.append(tabs);
   const list=state.tasks.filter(task=>({mine:task.author===me.id||task.assignee===me.id,shared:task.published,open:task.assignee===null,all:true})[category]);
+  const cards=make('div','','planner-cards');
   const table=make('table','','task-table'),header=table.createTHead().insertRow();
   for(const name of ['Задача','Срок','Исполнитель','Статус','Действия'])header.append(make('th',name));
   const rows=table.createTBody();
@@ -132,9 +134,30 @@ function showPlanner(root){
         actions.append(button('Отклонить','flat',()=>change({id:task.id,action:'reject',user:candidate.id})));
       }
     }
+    if(category==='mine'){
+      const card=make('article','','planner-card');
+      const heading=make('h3');
+      heading.append(...cell.childNodes);
+      const details=make('p',username(task.assignee));
+      card.append(heading,details,deadline(task.due),status.firstElementChild||make('p',status.textContent),actions);
+      cards.append(card);
+    }
   }
-  if(!list.length)root.append(make('p','В этой таблице пока нет задач'));
+  if(!list.length)root.append(make('p',category==='mine'?'У вас пока нет задач. Нажмите «Новая задача».':'В этой таблице пока нет задач'));
+  else if(category==='mine')root.append(cards);
   else {const scroll=make('div','','task-scroll');scroll.append(table);root.append(scroll)}
+}
+function deadline(due){
+  const box=make('div','','deadline');
+  if(!due){box.append(make('p','Срок не задан'));return box}
+  const today=new Date();
+  const start=Date.UTC(today.getFullYear(),today.getMonth(),today.getDate());
+  const days=Math.round((Date.parse(due)-start)/86400000);
+  const status=days<0?'Просрочено на '+(-days)+' дн.':days===0?'Срок сегодня':'Осталось '+days+' дн.';
+  const dateLabel=new Intl.DateTimeFormat('ru',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(due));
+  const bar=make('progress');bar.max=30;bar.value=Math.min(30,Math.max(0,days));bar.setAttribute('aria-label','Дней до срока, шкала до 30 дней');
+  box.append(make('strong',status,days<=0?'priority':''),make('p','До '+dateLabel),bar);
+  return box;
 }
 function form(title,fields,submit){
   const dialog=$('dialog'),body=make('form');
@@ -142,7 +165,17 @@ function form(title,fields,submit){
   const foot=make('footer'),done=make('button','Сохранить','primary');
   done.type='submit';
   foot.append(button('Отмена','flat',()=>dialog.close()),done);body.append(foot);
-  body.onsubmit=event=>{event.preventDefault();if(submit()!==false){dialog.close();render()}};
+  const error=make('p');
+  error.setAttribute('role','alert');
+  body.append(error);
+  body.onsubmit=async event=>{
+    event.preventDefault();
+    done.disabled=true;
+    error.textContent='';
+    try{if(await submit()!==false){dialog.close();render()}}
+    catch(failure){error.textContent=failure.message}
+    finally{done.disabled=false}
+  };
   dialog.replaceChildren(body);dialog.showModal();
 }
 function field(label,type,required){
