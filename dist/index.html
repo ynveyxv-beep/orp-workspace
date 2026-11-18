@@ -9,7 +9,7 @@ aside{position:fixed;inset:0 auto 0 0;width:min(300px,calc(100vw - 42px));backgr
 @media(hover:hover){.rail:hover aside{transform:none;visibility:visible;pointer-events:auto}.rail:hover .handle{left:min(300px,calc(100vw - 42px))}}
 main{max-width:1320px;margin:auto;padding:34px 32px 60px 64px}.brand{font-weight:800;color:#1556c8;font-size:30px}h1{font-size:clamp(32px,5vw,58px);letter-spacing:-.045em;margin:32px 0 8px}p{color:#506683;margin:0 0 20px}h2{margin:0 0 14px}h3{margin:0 0 10px}section{margin-top:35px}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.tile,.link,.column,.task{border:1px solid #a5cef2;border-radius:17px;background:white;padding:20px;color:inherit}.tile{text-align:left;position:relative;width:100%;min-height:205px}.tile:hover .inside,.tile:focus-visible .inside{filter:blur(2px);opacity:.65}.tile:hover .enter,.tile:focus-visible .enter{opacity:1}.tile:hover{background:#e2f1ff}.icon{display:grid;place-items:center;width:50px;height:50px;border-radius:12px;background:#dfedff;color:#1556c8;font-size:25px;margin-bottom:23px}.inside strong{display:block;font-size:20px;margin-bottom:8px}.inside small{color:#506683}.enter{position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);opacity:0;transition:opacity .18s}.primary,.enter{background:#1556c8;color:white;border:0;border-radius:10px;padding:11px 15px}.link{min-height:72px;display:flex;gap:10px;align-items:center;text-decoration:none;overflow-wrap:anywhere}.link:hover{background:#e2f1ff}.blank{border-style:dashed}.flat,.handle,.task button{border:1px solid #a5cef2;background:white;color:#1556c8}.flat,.task button{border-radius:8px;padding:6px 9px}nav{display:grid;gap:7px;margin:20px 0}nav button{text-align:left}.mini{border-top:1px solid #d5e6f5;padding-top:16px;margin-top:20px}.row{display:flex;align-items:center;justify-content:space-between;gap:8px}.mini ul{padding-left:18px;font-size:14px}.calendar{width:100%;border-collapse:collapse;text-align:center;font-size:12px}.calendar td,.calendar th{padding:6px 0}.today{background:#1556c8;color:white;border-radius:6px}.column{background:#e8f3ff;min-height:320px}.task{padding:12px;margin-top:9px}.task select{width:100%;margin-top:10px}.task p{font-size:13px;margin:6px 0}.task .row{align-items:flex-start}.task strong{overflow-wrap:anywhere}dialog{border:1px solid #a5cef2;border-radius:16px;color:#112e58;padding:24px;width:min(440px,calc(100% - 32px))}dialog::backdrop{background:#112e5860}form label{display:grid;gap:5px;margin:14px 0}input,select{border:1px solid #a5cef2;border-radius:8px;padding:8px;min-width:0}form footer{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}[hidden]{display:none!important}@media(max-width:730px){main{padding-left:52px;padding-right:14px}.grid{grid-template-columns:1fr}.tile{min-height:138px}.icon{margin-bottom:8px}.row{flex-wrap:wrap}}
-.task-scroll{overflow:auto}.task-table{width:100%;border-collapse:collapse;background:white}.task-table td,.task-table th{text-align:left;padding:12px;border-bottom:1px solid #a5cef2}.task-actions{display:flex;gap:6px;flex-wrap:wrap}.priority{display:block;color:#9e251d;font-weight:bold;margin-top:5px}.planner-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px;margin-top:18px}.planner-card{padding:20px;border:1px solid #a5cef2;border-radius:16px;background:white;overflow-wrap:anywhere}.planner-card p{margin:7px 0}.planner-card .task-actions{margin-top:14px}.deadline{margin:14px 0}.deadline progress{width:100%;accent-color:#1556c8}</style>
+.task-scroll{overflow:auto}.task-table{width:100%;border-collapse:collapse;background:white}.task-table td,.task-table th{text-align:left;padding:12px;border-bottom:1px solid #a5cef2}.task-actions{display:flex;gap:6px;flex-wrap:wrap}.priority{display:block;color:#9e251d;font-weight:bold;margin-top:5px}.planner-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px;margin-top:18px}.planner-card{padding:20px;border:1px solid #a5cef2;border-radius:16px;background:white;overflow-wrap:anywhere}.planner-card p{margin:7px 0}.planner-card .task-actions{margin-top:14px}.deadline{margin:14px 0}.deadline progress{width:100%;accent-color:#1556c8}.deadline-track{height:9px;border-radius:8px;background:#dce9f7;overflow:hidden;margin:8px 0}.deadline-fill{height:100%;border-radius:inherit}.deadline-fill.blue{background:#1556c8}.deadline-fill.yellow{background:#d79a00}.deadline-fill.red{background:#d13c32}.deadline-fill.done{background:#20934f}</style>
 <body>
 <div class="rail"><details id="menu"><summary class="handle" aria-label="Меню">☰</summary></details><aside>
 <div class="brand">ОРП</div><small>Рабочая область</small>
@@ -31,7 +31,7 @@ let pins=[];
 let links=load('links',[]);
 let page='home';
 function button(text,cls,action){const node=make('button',text,cls);node.type='button';node.onclick=action;return node}
-function navigate(key){page=key;if(key==='planner')category='mine';$('menu').open=false;render()}
+function navigate(key){const url=state?.apps?.[key];if(url){location.assign(url);return}page=key;if(key==='planner')category='mine';$('menu').open=false;render()}
 for(const [key,[title]] of Object.entries(sections)) $('navigation').append(button(title,'flat',()=>navigate(key)));
 function render(){
   const [title,subtitle]=sections[page];
@@ -43,7 +43,7 @@ function render(){
   if(!pins.length)$('pinned').append(make('li','Выберите задачи в планировщике'));
   if(page==='home') showHome(root);
   if(page==='planner') showPlanner(root);
-  if(page==='calculator'||page==='orbit') root.append(make('p',page==='calculator'?'Подключим существующий калькулятор при объединении проектов.':'Сценарий работы в «Орбите» уточним отдельно.'));
+  if(page==='calculator'||page==='orbit') root.append(make('p',page==='calculator'?'Адрес калькулятора не настроен.':'Адрес «Орбиты» пока не настроен.'));
 }
 function showHome(root){
   const grid=make('div','','grid');
@@ -69,11 +69,13 @@ let state=null, category='mine';
 const current=()=>state.users.find(user=>user.id===state.me);
 const username=id=>state.users.find(user=>user.id===id)?.login||'Не назначен';
 async function api(path,body){
-  const response=await fetch('/api/'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const response=await fetch('/workspace-api/'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const result=await response.json();
   if(!response.ok)throw new Error(result.error);
   return result;
 }
+async function logout(){try{await api('logout',{});state=null;tasks=[];pins=[];category='mine';page='home';render()}catch(error){alert(error.message)}}
+$('navigation').append(button('Выйти','flat',logout));
 async function refresh(){state=await api('state');pins=load('pins:'+state.me,[]);tasks=state.tasks.map(task=>({...task,id:String(task.id)}));render()}
 async function change(payload){try{await api('tasks',payload);await refresh()}catch(error){alert(error.message)}}
 function loginScreen(root){
@@ -96,7 +98,7 @@ function taskEditor(task){
 function showPlanner(root){
   if(!state){loginScreen(root);return}
   const me=current(), row=make('div','','row');
-  row.append(make('p',me.login+' · '+state.roles[me.role]),button('Выйти','flat',async()=>{try{await api('logout',{});state=null;tasks=[];pins=[];category='mine';page='home';render()}catch(error){alert(error.message)}}));
+  row.append(make('p',me.login+' · '+state.roles[me.role]),button('Выйти','flat',logout));
   root.append(row,button('+ Новая задача','primary',()=>taskEditor()));
   const tabs=make('nav');
   const options=[['mine','Мои задачи'],['shared','Общая таблица'],['open','Неназначенные']];
@@ -139,7 +141,7 @@ function showPlanner(root){
       const heading=make('h3');
       heading.append(...cell.childNodes);
       const details=make('p',username(task.assignee));
-      card.append(heading,details,deadline(task.due),status.firstElementChild||make('p',status.textContent),actions);
+      card.append(heading,details,deadline(task),status.firstElementChild||make('p',status.textContent),actions);
       cards.append(card);
     }
   }
@@ -147,16 +149,33 @@ function showPlanner(root){
   else if(category==='mine')root.append(cards);
   else {const scroll=make('div','','task-scroll');scroll.append(table);root.append(scroll)}
 }
-function deadline(due){
+function deadline(task){
   const box=make('div','','deadline');
-  if(!due){box.append(make('p','Срок не задан'));return box}
-  const today=new Date();
-  const start=Date.UTC(today.getFullYear(),today.getMonth(),today.getDate());
-  const days=Math.round((Date.parse(due)-start)/86400000);
-  const status=days<0?'Просрочено на '+(-days)+' дн.':days===0?'Срок сегодня':'Осталось '+days+' дн.';
-  const dateLabel=new Intl.DateTimeFormat('ru',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(due));
-  const bar=make('progress');bar.max=30;bar.value=Math.min(30,Math.max(0,days));bar.setAttribute('aria-label','Дней до срока, шкала до 30 дней');
-  box.append(make('strong',status,days<=0?'priority':''),make('p','До '+dateLabel),bar);
+  const bar=make('div','','deadline-track');
+  const fill=make('div','','deadline-fill');
+  bar.append(fill);
+  const done=task.status===2;
+  if(!task.due&&!done){box.append(make('p','Срок не задан'));return box}
+  const end=task.due?Date.parse(task.due+'T17:00:00+03:00'):NaN;
+  const remaining=end-Date.now();
+  const start=task.created_at?task.created_at*1000:end-30*86400000;
+  const total=end-start;
+  const percent=done?100:total>0?Math.max(0,Math.min(100,100*remaining/total)):0;
+  const tone=done?'done':percent>50?'blue':percent>=20?'yellow':'red';
+  fill.classList.add(tone);
+  fill.style.width=percent+'%';
+  bar.setAttribute('role','progressbar');
+  bar.setAttribute('aria-label',done?'Задача готова':'Доля оставшегося времени');
+  bar.setAttribute('aria-valuenow',String(Math.round(percent)));
+  const minutes=Math.floor(Math.abs(remaining)/60000);
+  const hours=Math.floor(minutes/60);
+  const duration=hours>=24?Math.floor(hours/24)+' дн. '+hours%24+' ч.':hours?hours+' ч.':Math.max(1,minutes)+' мин.';
+  const status=done?'Готово':remaining<=0?'Просрочено на '+duration:'Осталось '+duration;
+  box.append(make('strong',status),bar);
+  if(task.due){
+    const day=new Intl.DateTimeFormat('ru',{dateStyle:'medium',timeZone:'Europe/Moscow'}).format(new Date(end));
+    box.append(make('p','До '+day+', 17:00 МСК'));
+  }
   return box;
 }
 function form(title,fields,submit){
@@ -210,6 +229,7 @@ $('next').onclick=()=>{month.setMonth(month.getMonth()+1);calendar()};
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('dialog').open)$('menu').open=false});
 render();calendar();
 refresh().catch(()=>{});
+setInterval(()=>{if(state&&page==='planner'&&category==='mine'&&!$('dialog').open)render()},60000);
 </script>
 </body>
 </html>

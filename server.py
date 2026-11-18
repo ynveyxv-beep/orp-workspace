@@ -3,6 +3,7 @@ import getpass
 import hashlib
 import hmac
 import json
+import os
 import secrets
 import sqlite3
 import time
@@ -10,13 +11,25 @@ from datetime import date
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent
+def app_url(name, default=""):
+    value = os.getenv(name, default).strip()
+    parsed = urlsplit(value)
+    if parsed.scheme in {"http", "https"} and parsed.hostname and not parsed.username and not parsed.password:
+        return value
+    if parsed.path.startswith("/") and not parsed.netloc and not parsed.scheme and not value.startswith("//") and "\\" not in value:
+        return value
+    if not value:
+        return ""
+    raise ValueError(f"{name}: ожидается HTTP(S)-адрес или путь от корня")
+
 ROLES = ("Младший специалист", "Специалист", "Ведущий специалист", "Главный специалист")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, login TEXT UNIQUE NOT NULL, password TEXT NOT NULL, role INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users, expires INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY, title TEXT NOT NULL, due TEXT NOT NULL, author INTEGER NOT NULL REFERENCES users, assignee INTEGER REFERENCES users, status INTEGER NOT NULL DEFAULT 0, important INTEGER NOT NULL, published INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY, title TEXT NOT NULL, due TEXT NOT NULL, author INTEGER NOT NULL REFERENCES users, assignee INTEGER REFERENCES users, status INTEGER NOT NULL DEFAULT 0, important INTEGER NOT NULL, published INTEGER NOT NULL DEFAULT 0, created_at INTEGER);
 CREATE TABLE IF NOT EXISTS claims(task_id INTEGER REFERENCES tasks, user_id INTEGER REFERENCES users, state TEXT NOT NULL DEFAULT 'pending', PRIMARY KEY(task_id,user_id));
 """
 
@@ -48,7 +61,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        if self.path == "/api/state":
+        if self.path in {"/workspace-api/state", "/workspace-api/session"}:
             self.api()
         elif self.path == "/":
             data = (ROOT / "dist/index.html").read_bytes()
@@ -61,7 +74,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
 
     def do_POST(self):
-        if not self.path.startswith("/api/") or self.headers.get_content_type() != "application/json":
+        if not self.path.startswith("/workspace-api/") or self.headers.get_content_type() != "application/json":
             self.reply(415, {"error": "Ожидается JSON"})
             return
         try:
@@ -102,7 +115,7 @@ class Handler(BaseHTTPRequestHandler):
         cookie_flags = "; Path=/; HttpOnly; SameSite=Strict"
         if self.server.secure_cookie:
             cookie_flags += "; Secure"
-        if self.path == "/api/login" and body is not None:
+        if self.path == "/workspace-api/login" and body is not None:
             login, password = body.get("login"), body.get("password")
             if not isinstance(login, str) or not isinstance(password, str) or len(password) > 256:
                 raise PermissionError("Неверный логин или пароль")
@@ -117,10 +130,12 @@ class Handler(BaseHTTPRequestHandler):
             return {}, "orp_session=" + token + cookie_flags
         if actor is None:
             raise PermissionError("Войдите в рабочую область")
-        if self.path == "/api/logout" and body is not None:
+        if self.path == "/workspace-api/session" and body is None:
+            return {}, None
+        if self.path == "/workspace-api/logout" and body is not None:
             db.execute("DELETE FROM sessions WHERE token=?", (key,))
             return {}, "orp_session=; Max-Age=0" + cookie_flags
-        if self.path == "/api/state" and body is None:
+        if self.path == "/workspace-api/state" and body is None:
             users = [dict(row) for row in db.execute("SELECT id,login,role FROM users ORDER BY login")]
             tasks = [dict(row) for row in db.execute(
                 """SELECT * FROM tasks WHERE author=? OR assignee=? OR assignee IS NULL OR published=1 OR ?
@@ -129,8 +144,8 @@ class Handler(BaseHTTPRequestHandler):
             claims = [dict(row) for row in db.execute(
                 """SELECT c.* FROM claims c JOIN tasks t ON t.id=c.task_id
                 WHERE t.author=? OR c.user_id=?""", (actor["id"], actor["id"]))]
-            return {"me": actor["id"], "users": users, "tasks": tasks, "claims": claims, "roles": ROLES}, None
-        if self.path != "/api/tasks" or body is None:
+            return {"me": actor["id"], "users": users, "tasks": tasks, "claims": claims, "roles": ROLES, "apps": self.server.app_urls}, None
+        if self.path != "/workspace-api/tasks" or body is None:
             raise ValueError("Неизвестная операция")
         self.update_task(db, actor, body)
         return {}, None
@@ -157,8 +172,8 @@ class Handler(BaseHTTPRequestHandler):
             target = assignee(body.get("assignee"))
             important = body.get("important") is True
             if action == "create":
-                db.execute("INSERT INTO tasks(title,due,author,assignee,important) VALUES(?,?,?,?,?)",
-                           (title, due, actor["id"], target, important))
+                db.execute("INSERT INTO tasks(title,due,author,assignee,important,created_at) VALUES(?,?,?,?,?,?)",
+                           (title, due, actor["id"], target, important, int(time.time())))
             else:
                 task_id = int(body["id"])
                 task = db.execute("SELECT * FROM tasks WHERE id=? AND author=?", (task_id, actor["id"])).fetchone()
@@ -206,6 +221,10 @@ def main():
     try:
         with db:
             db.executescript(SCHEMA)
+            db.execute('BEGIN IMMEDIATE')
+            columns = {column['name'] for column in db.execute('PRAGMA table_info(tasks)')}
+            if 'created_at' not in columns:
+                db.execute('ALTER TABLE tasks ADD COLUMN created_at INTEGER')
             if args.add_user:
                 login, role = args.add_user
                 if not login.strip() or role not in {"0", "1", "2", "3"}:
@@ -221,6 +240,10 @@ def main():
         db.close()
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.secure_cookie = args.secure_cookie
+        server.app_urls = {
+            "calculator": app_url("ORP_CALCULATOR_URL", "https://153.51.160.244/calculator/"),
+            "orbit": app_url("ORP_ORBIT_URL"),
+        }
         print(f"http://127.0.0.1:{args.port}/", flush=True)
         server.serve_forever()
 
