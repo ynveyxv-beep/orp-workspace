@@ -29,7 +29,7 @@ ROLES = ("Младший специалист", "Специалист", "Вед�
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, login TEXT UNIQUE NOT NULL, password TEXT NOT NULL, role INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users, expires INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY, title TEXT NOT NULL, due TEXT NOT NULL, author INTEGER NOT NULL REFERENCES users, assignee INTEGER REFERENCES users, status INTEGER NOT NULL DEFAULT 0, important INTEGER NOT NULL, published INTEGER NOT NULL DEFAULT 0, created_at INTEGER);
+CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY, title TEXT NOT NULL, due TEXT NOT NULL, author INTEGER NOT NULL REFERENCES users, assignee INTEGER REFERENCES users, status INTEGER NOT NULL DEFAULT 0, important INTEGER NOT NULL, published INTEGER NOT NULL DEFAULT 0, created_at INTEGER, description TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS claims(task_id INTEGER REFERENCES tasks, user_id INTEGER REFERENCES users, state TEXT NOT NULL DEFAULT 'pending', PRIMARY KEY(task_id,user_id));
 """
 
@@ -170,17 +170,20 @@ class Handler(BaseHTTPRequestHandler):
             if due:
                 date.fromisoformat(due)
             target = assignee(body.get("assignee"))
+            description = body.get("description", "")
+            if not isinstance(description, str) or len(description) > 10000:
+                raise ValueError("Описание должно содержать до 10000 символов")
             important = body.get("important") is True
             if action == "create":
-                db.execute("INSERT INTO tasks(title,due,author,assignee,important,created_at) VALUES(?,?,?,?,?,?)",
-                           (title, due, actor["id"], target, important, int(time.time())))
+                db.execute("INSERT INTO tasks(title,due,author,assignee,important,created_at,description) VALUES(?,?,?,?,?,?,?)",
+                           (title, due, actor["id"], target, important, int(time.time()), description))
             else:
                 task_id = int(body["id"])
                 task = db.execute("SELECT * FROM tasks WHERE id=? AND author=?", (task_id, actor["id"])).fetchone()
                 if not task:
                     raise PermissionError("Задачу может изменить только автор")
-                db.execute("UPDATE tasks SET title=?,due=?,assignee=?,important=?,status=? WHERE id=?",
-                           (title, due, target, important, task["status"] if task["assignee"] == target else 0, task_id))
+                db.execute("UPDATE tasks SET title=?,due=?,assignee=?,important=?,description=?,status=? WHERE id=?",
+                           (title, due, target, important, description, task["status"] if task["assignee"] == target else 0, task_id))
                 if target is not None:
                     db.execute("UPDATE claims SET state='rejected' WHERE task_id=? AND state='pending'", (task_id,))
             return
@@ -223,6 +226,8 @@ def main():
             db.executescript(SCHEMA)
             db.execute('BEGIN IMMEDIATE')
             columns = {column['name'] for column in db.execute('PRAGMA table_info(tasks)')}
+            if 'description' not in columns:
+                db.execute("ALTER TABLE tasks ADD COLUMN description TEXT NOT NULL DEFAULT ''")
             if 'created_at' not in columns:
                 db.execute('ALTER TABLE tasks ADD COLUMN created_at INTEGER')
             if args.add_user:
