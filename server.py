@@ -30,6 +30,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, login TEXT UNIQUE NOT NULL, password TEXT NOT NULL, role INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY, title TEXT NOT NULL, due TEXT NOT NULL, author INTEGER NOT NULL REFERENCES users, assignee INTEGER REFERENCES users, status INTEGER NOT NULL DEFAULT 0, important INTEGER NOT NULL, published INTEGER NOT NULL DEFAULT 0, created_at INTEGER, description TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, owner INTEGER NOT NULL REFERENCES users, title TEXT NOT NULL, starts TEXT NOT NULL, description TEXT NOT NULL DEFAULT "");
 CREATE TABLE IF NOT EXISTS claims(task_id INTEGER REFERENCES tasks, user_id INTEGER REFERENCES users, state TEXT NOT NULL DEFAULT 'pending', PRIMARY KEY(task_id,user_id));
 """
 
@@ -144,7 +145,23 @@ class Handler(BaseHTTPRequestHandler):
             claims = [dict(row) for row in db.execute(
                 """SELECT c.* FROM claims c JOIN tasks t ON t.id=c.task_id
                 WHERE t.author=? OR c.user_id=?""", (actor["id"], actor["id"]))]
-            return {"me": actor["id"], "users": users, "tasks": tasks, "claims": claims, "roles": ROLES, "apps": self.server.app_urls}, None
+            return {"me": actor["id"], "users": users, "tasks": tasks, "claims": claims, "events": [dict(row) for row in db.execute("SELECT * FROM events WHERE owner=? ORDER BY starts", (actor["id"],))], "roles": ROLES, "apps": self.server.app_urls}, None
+        if self.path == "/workspace-api/events" and body is not None:
+            if body.get("action") == "delete":
+                db.execute("DELETE FROM events WHERE id=? AND owner=?", (int(body["id"]), actor["id"]))
+            elif body.get("action") == "create":
+                title, starts, description = body.get("title"), body.get("starts"), body.get("description", "")
+                if not isinstance(title, str) or not title.strip() or len(title) > 200:
+                    raise ValueError("Введите название встречи")
+                if not isinstance(description, str) or len(description) > 10000 or not isinstance(starts, str):
+                    raise ValueError("Некорректное описание или время")
+                from datetime import datetime
+                datetime.strptime(starts, "%Y-%m-%dT%H:%M")
+                db.execute("INSERT INTO events(owner,title,starts,description) VALUES(?,?,?,?)",
+                           (actor["id"], title.strip(), starts, description))
+            else:
+                raise ValueError("Неизвестное действие")
+            return {}, None
         if self.path != "/workspace-api/tasks" or body is None:
             raise ValueError("Неизвестная операция")
         self.update_task(db, actor, body)

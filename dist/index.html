@@ -9,7 +9,7 @@ aside{position:fixed;inset:0 auto 0 0;width:min(300px,calc(100vw - 42px));backgr
 @media(hover:hover){.rail:hover aside{transform:none;visibility:visible;pointer-events:auto}.rail:hover .handle{left:min(300px,calc(100vw - 42px))}}
 main{max-width:1320px;margin:auto;padding:34px 32px 60px 64px}.brand{font-weight:800;color:#1556c8;font-size:30px}h1{font-size:clamp(32px,5vw,58px);letter-spacing:-.045em;margin:32px 0 8px}p{color:#506683;margin:0 0 20px}h2{margin:0 0 14px}h3{margin:0 0 10px}section{margin-top:35px}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.tile,.link,.column,.task{border:1px solid #a5cef2;border-radius:17px;background:white;padding:20px;color:inherit}.tile{text-align:left;position:relative;width:100%;min-height:205px}.tile:hover .inside,.tile:focus-visible .inside{filter:blur(2px);opacity:.65}.tile:hover .enter,.tile:focus-visible .enter{opacity:1}.tile:hover{background:#e2f1ff}.icon{display:grid;place-items:center;width:50px;height:50px;border-radius:12px;background:#dfedff;color:#1556c8;font-size:25px;margin-bottom:23px}.inside strong{display:block;font-size:20px;margin-bottom:8px}.inside small{color:#506683}.enter{position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);opacity:0;transition:opacity .18s}.primary,.enter{background:#1556c8;color:white;border:0;border-radius:10px;padding:11px 15px}.link{min-height:72px;display:flex;gap:10px;align-items:center;text-decoration:none;overflow-wrap:anywhere}.link:hover{background:#e2f1ff}.blank{border-style:dashed}.flat,.handle,.task button{border:1px solid #a5cef2;background:white;color:#1556c8}.flat,.task button{border-radius:8px;padding:6px 9px}nav{display:grid;gap:7px;margin:20px 0}nav button{text-align:left}.mini{border-top:1px solid #d5e6f5;padding-top:16px;margin-top:20px}.row{display:flex;align-items:center;justify-content:space-between;gap:8px}.mini ul{padding-left:18px;font-size:14px}.calendar{width:100%;border-collapse:collapse;text-align:center;font-size:12px}.calendar td,.calendar th{padding:6px 0}.today{background:#1556c8;color:white;border-radius:6px}.column{background:#e8f3ff;min-height:320px}.task{padding:12px;margin-top:9px}.task select{width:100%;margin-top:10px}.task p{font-size:13px;margin:6px 0}.task .row{align-items:flex-start}.task strong{overflow-wrap:anywhere}dialog{border:1px solid #a5cef2;border-radius:16px;color:#112e58;padding:24px;width:min(440px,calc(100% - 32px))}dialog::backdrop{background:#112e5860}form label{display:grid;gap:5px;margin:14px 0}input,select{border:1px solid #a5cef2;border-radius:8px;padding:8px;min-width:0}form footer{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}[hidden]{display:none!important}@media(max-width:730px){main{padding-left:52px;padding-right:14px}.grid{grid-template-columns:1fr}.tile{min-height:138px}.icon{margin-bottom:8px}.row{flex-wrap:wrap}}
-.task-scroll{overflow:auto}.task-table{width:100%;border-collapse:collapse;background:white}.task-table td,.task-table th{text-align:left;padding:12px;border-bottom:1px solid #a5cef2}.task-actions{display:flex;gap:6px;flex-wrap:wrap}.priority{display:block;color:#9e251d;font-weight:bold;margin-top:5px}.planner-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px;margin-top:18px}.planner-card{padding:20px;border:1px solid #a5cef2;border-radius:16px;background:white;overflow-wrap:anywhere}.planner-card p{margin:7px 0}.planner-card .task-actions{margin-top:14px}.deadline{margin:14px 0}.deadline progress{width:100%;accent-color:#1556c8}.deadline-track{height:9px;border-radius:8px;background:#dce9f7;overflow:hidden;margin:8px 0}.deadline-fill{height:100%;border-radius:inherit}.deadline-fill.blue{background:#1556c8}.deadline-fill.yellow{background:#d79a00}.deadline-fill.red{background:#d13c32}.deadline-fill.done{background:#20934f}.planner-tabs{display:flex;flex-wrap:nowrap;gap:10px;overflow-x:auto;padding:4px}.planner-tabs button{flex:0 0 auto;padding:12px 18px;border-radius:12px}.planner-tabs .primary{background:#e2e7fa;color:#304576;border:1px solid #bccbeb}.primary{background:#e2e7fa;color:#304576;border:1px solid #bccbeb}form label:has(input[type=checkbox]){display:flex;align-items:center;gap:10px}input[type=checkbox]{margin:0;width:18px;height:18px;flex:none}textarea{font:inherit;border:1px solid #a5cef2;border-radius:8px;padding:10px;resize:vertical}.task-description{white-space:pre-wrap;font-size:14px;line-height:1.5}.kanban{display:grid;grid-template-columns:repeat(4,minmax(255px,1fr));gap:14px;overflow-x:auto;margin-top:18px;align-items:start}.kanban-lane{margin:0;background:#eaf0fa;border-radius:14px;padding:12px;min-height:280px}.kanban-lane>h3{font-size:15px;padding:8px}.kanban-lane .planner-card{margin-top:12px;padding:14px}.planner-card[draggable=true]{cursor:grab}</style>
+.task-scroll{overflow:auto}.task-table{width:100%;border-collapse:collapse;background:white}.task-table td,.task-table th{text-align:left;padding:12px;border-bottom:1px solid #a5cef2}.task-actions{display:flex;gap:6px;flex-wrap:wrap}.priority{display:block;color:#9e251d;font-weight:bold;margin-top:5px}.planner-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px;margin-top:18px}.planner-card{padding:20px;border:1px solid #a5cef2;border-radius:16px;background:white;overflow-wrap:anywhere}.planner-card p{margin:7px 0}.planner-card .task-actions{margin-top:14px}.deadline{margin:14px 0}.deadline progress{width:100%;accent-color:#1556c8}.deadline-track{height:9px;border-radius:8px;background:#dce9f7;overflow:hidden;margin:8px 0}.deadline-fill{height:100%;border-radius:inherit}.deadline-fill.blue{background:#1556c8}.deadline-fill.yellow{background:#d79a00}.deadline-fill.red{background:#d13c32}.deadline-fill.done{background:#20934f}.planner-tabs{display:flex;flex-wrap:nowrap;gap:10px;overflow-x:auto;padding:4px}.planner-tabs button{flex:0 0 auto;padding:12px 18px;border-radius:12px}.planner-tabs .primary{background:#e2e7fa;color:#304576;border:1px solid #bccbeb}.primary{background:#e2e7fa;color:#304576;border:1px solid #bccbeb}form label:has(input[type=checkbox]){display:flex;align-items:center;gap:10px}input[type=checkbox]{margin:0;width:18px;height:18px;flex:none}textarea{font:inherit;border:1px solid #a5cef2;border-radius:8px;padding:10px;resize:vertical}.task-description{white-space:pre-wrap;font-size:14px;line-height:1.5}.kanban{display:grid;grid-template-columns:repeat(4,minmax(255px,1fr));gap:14px;overflow-x:auto;margin-top:18px;align-items:start}.kanban-lane{margin:0;background:#eaf0fa;border-radius:14px;padding:12px;min-height:280px}.kanban-lane>h3{font-size:15px;padding:8px}.kanban-lane .planner-card{margin-top:12px;padding:14px}.planner-card[draggable=true]{cursor:grab}.personal-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;margin:18px 0 28px;max-width:850px}.personal-calendar button{min-height:56px;padding:8px 2px}.personal-calendar strong{text-align:center}</style>
 <body>
 <div class="rail"><details id="menu"><summary class="handle" aria-label="Меню">☰</summary></details><aside>
 <div class="brand">ОРП</div><small>Рабочая область</small>
@@ -86,7 +86,8 @@ function loginScreen(root){
   f.append(a,b,submit,message);root.append(f);
   f.onsubmit=async event=>{event.preventDefault();try{await api('login',{login:login.value,password:password.value});await refresh()}catch(error){message.textContent=error.message}};
 }
-function taskEditor(task){
+function taskEditor(task,creating=false){
+  const existing=Boolean(task&&!creating);
   const [a,title]=field('Название','text',true),[b,due]=field('Срок','date',false),[c,important]=field('Очень важная','checkbox',false);
   const assignee=make('select'),label=make('label','Исполнитель');
   label.append(assignee);
@@ -95,8 +96,8 @@ function taskEditor(task){
   const description=make('textarea');description.maxLength=10000;description.rows=5;description.value=task?.description||'';
   const descriptionLabel=make('label','Описание задачи');descriptionLabel.append(description);
   title.maxLength=200;title.value=task?.title||'';due.value=task?.due||'';important.checked=Boolean(task?.important);
-  assignee.value=task?task.assignee??'':state.me;
-  form(task?'Изменить задачу':'Новая задача',[a,descriptionLabel,b,label,c],async()=>{if(!title.value.trim()){title.setCustomValidity('Введите название задачи');title.reportValidity();return false}await api('tasks',{action:task?'edit':'create',id:task?.id,title:title.value,description:description.value,due:due.value,assignee:assignee.value||null,important:important.checked});await refresh()});
+  assignee.value=existing?task.assignee??'':state.me;
+  form(existing?'Изменить задачу':'Новая задача',[a,descriptionLabel,b,label,c],async()=>{if(!title.value.trim()){title.setCustomValidity('Введите название задачи');title.reportValidity();return false}await api('tasks',{action:existing?'edit':'create',id:task?.id,title:title.value,description:description.value,due:due.value,assignee:assignee.value||null,important:important.checked});await refresh()});
   title.oninput=()=>title.setCustomValidity('');
 }
 function showPlanner(root){
@@ -105,12 +106,13 @@ function showPlanner(root){
   row.append(make('p',me.login+' · '+state.roles[me.role]),button('Выйти','flat',logout));
   root.append(row,button('+ Новая задача','primary',()=>taskEditor()));
   const tabs=make('nav','','planner-tabs');
-  const options=[['mine','Мои задачи'],['shared','Общая таблица'],['open','Неназначенные']];
+  const options=[['mine','Мои задачи'],['list','Список моих задач'],['calendar','Календарь'],['shared','Общая таблица'],['open','Неназначенные']];
   if(me.role>=2)options.push(['all','Все задачи']);
   for(const [key,title] of options){const tab=button(title,category===key?'primary':'flat',()=>{category=key;render()});tab.setAttribute('aria-pressed',String(category===key));tabs.append(tab)}
   if(category==='all'&&me.role<2)category='mine';
   root.append(tabs);
-  const list=state.tasks.filter(task=>({mine:task.author===me.id||task.assignee===me.id,shared:task.published,open:task.assignee===null,all:true})[category]);
+  if(category==='calendar'){showPersonalCalendar(root);return}
+  const list=state.tasks.filter(task=>({mine:task.author===me.id||task.assignee===me.id,list:task.assignee===me.id,shared:task.published,open:task.assignee===null,all:true})[category]);
   const cards=make('div','','kanban');
   const lanes=new Map();
   for(const stage of stageOrder){
@@ -169,6 +171,46 @@ function showPlanner(root){
   else if(!list.length)root.append(make('p',category==='mine'?'У вас пока нет задач. Нажмите «Новая задача».':'В этой таблице пока нет задач'));
 
   else {const scroll=make('div','','task-scroll');scroll.append(table);root.append(scroll)}
+}
+let personalMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1);
+let personalDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow'}).format(new Date());
+function dayKey(year,month,day){return year+'-'+String(month+1).padStart(2,'0')+'-'+String(day).padStart(2,'0')}
+function showPersonalCalendar(root){
+  const head=make('div','','row');
+  head.append(button('Предыдущий месяц','flat',()=>{personalMonth.setMonth(personalMonth.getMonth()-1);render()}),
+    make('h3',new Intl.DateTimeFormat('ru',{month:'long',year:'numeric'}).format(personalMonth)),
+    button('Следующий месяц','flat',()=>{personalMonth.setMonth(personalMonth.getMonth()+1);render()}));
+  const grid=make('div','','personal-calendar');
+  for(const name of ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'])grid.append(make('strong',name));
+  const year=personalMonth.getFullYear(),month=personalMonth.getMonth();
+  for(let i=0;i<(personalMonth.getDay()+6)%7;i++)grid.append(make('span'));
+  for(let day=1;day<=new Date(year,month+1,0).getDate();day++){
+    const key=dayKey(year,month,day);
+    const count=state.events.filter(e=>e.starts.slice(0,10)===key).length+
+      state.tasks.filter(t=>t.assignee===state.me&&t.due===key).length;
+    const cell=button(String(day)+(count?' · '+count:''),key===personalDay?'primary':'flat',()=>{personalDay=key;render()});
+    cell.setAttribute('aria-label',key+', записей: '+count);grid.append(cell);
+  }
+  root.append(head,grid,make('h3',new Intl.DateTimeFormat('ru',{dateStyle:'long',timeZone:'UTC'}).format(new Date(personalDay))));
+  const actions=make('div','','row');
+  actions.append(button('Добавить задачу','flat',()=>taskEditor({due:personalDay},true)),button('Добавить встречу','primary',addMeeting));
+  root.append(actions,make('p','Время встреч — московское.'));
+  const tasks=state.tasks.filter(t=>t.assignee===state.me&&t.due===personalDay);
+  const events=state.events.filter(e=>e.starts.slice(0,10)===personalDay);
+  if(!tasks.length&&!events.length)root.append(make('p','На этот день записей нет.'));
+  for(const task of tasks){const card=make('article','','planner-card');card.append(make('h3',task.title),make('p','Задача · '+statuses[task.status]),deadline(task));root.append(card)}
+  for(const meeting of events){
+    const card=make('article','','planner-card');
+    card.append(make('h3',meeting.title),make('p','Встреча · '+meeting.starts.slice(11)+' МСК'),make('p',meeting.description,'task-description'),
+      button('Удалить встречу','flat',async()=>{if(!confirm('Удалить встречу?'))return;try{await api('events',{action:'delete',id:meeting.id});await refresh()}catch(error){alert(error.message)}}));
+    root.append(card);
+  }
+}
+function addMeeting(){
+  const [a,title]=field('Название встречи','text',true),[b,starts]=field('Дата и время (МСК)','datetime-local',true);
+  starts.value=personalDay+'T10:00';
+  const label=make('label','Описание'),description=make('textarea');description.maxLength=10000;label.append(description);
+  form('Новая встреча',[a,b,label],async()=>{await api('events',{action:'create',title:title.value,starts:starts.value,description:description.value});await refresh()});
 }
 function deadline(task){
   const box=make('div','','deadline');
