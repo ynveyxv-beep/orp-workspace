@@ -194,10 +194,19 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("Задача не найдена")
         if action == "publish" and actor["role"] >= 2:
             db.execute("UPDATE tasks SET published=? WHERE id=?", (body.get("published") is True, task_id))
-        elif action == "status" and task["assignee"] == actor["id"]:
+        elif action == "status":
             status = int(body["status"])
-            if status not in range(3):
+            if status not in range(4):
                 raise ValueError("Неизвестный статус")
+            if int(body.get("expected_status", -1)) != task["status"]:
+                raise ValueError("Статус уже изменился. Обновите список задач")
+            own = task["assignee"] == actor["id"]
+            author = task["author"] == actor["id"]
+            transitions = {0: {1}, 1: {0, 3}, 3: {1, 2}, 2: {1}}
+            allowed = status in transitions.get(task["status"], set())
+            permitted = author if task["status"] in {2, 3} else own
+            if not allowed or not permitted:
+                raise PermissionError("Переход недоступен. Результат принимает автор задачи")
             db.execute("UPDATE tasks SET status=? WHERE id=?", (status, task_id))
         elif action == "claim" and task["assignee"] is None:
             db.execute("INSERT OR IGNORE INTO claims(task_id,user_id) VALUES(?,?)", (task_id, actor["id"]))

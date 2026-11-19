@@ -9,7 +9,7 @@ aside{position:fixed;inset:0 auto 0 0;width:min(300px,calc(100vw - 42px));backgr
 @media(hover:hover){.rail:hover aside{transform:none;visibility:visible;pointer-events:auto}.rail:hover .handle{left:min(300px,calc(100vw - 42px))}}
 main{max-width:1320px;margin:auto;padding:34px 32px 60px 64px}.brand{font-weight:800;color:#1556c8;font-size:30px}h1{font-size:clamp(32px,5vw,58px);letter-spacing:-.045em;margin:32px 0 8px}p{color:#506683;margin:0 0 20px}h2{margin:0 0 14px}h3{margin:0 0 10px}section{margin-top:35px}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.tile,.link,.column,.task{border:1px solid #a5cef2;border-radius:17px;background:white;padding:20px;color:inherit}.tile{text-align:left;position:relative;width:100%;min-height:205px}.tile:hover .inside,.tile:focus-visible .inside{filter:blur(2px);opacity:.65}.tile:hover .enter,.tile:focus-visible .enter{opacity:1}.tile:hover{background:#e2f1ff}.icon{display:grid;place-items:center;width:50px;height:50px;border-radius:12px;background:#dfedff;color:#1556c8;font-size:25px;margin-bottom:23px}.inside strong{display:block;font-size:20px;margin-bottom:8px}.inside small{color:#506683}.enter{position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);opacity:0;transition:opacity .18s}.primary,.enter{background:#1556c8;color:white;border:0;border-radius:10px;padding:11px 15px}.link{min-height:72px;display:flex;gap:10px;align-items:center;text-decoration:none;overflow-wrap:anywhere}.link:hover{background:#e2f1ff}.blank{border-style:dashed}.flat,.handle,.task button{border:1px solid #a5cef2;background:white;color:#1556c8}.flat,.task button{border-radius:8px;padding:6px 9px}nav{display:grid;gap:7px;margin:20px 0}nav button{text-align:left}.mini{border-top:1px solid #d5e6f5;padding-top:16px;margin-top:20px}.row{display:flex;align-items:center;justify-content:space-between;gap:8px}.mini ul{padding-left:18px;font-size:14px}.calendar{width:100%;border-collapse:collapse;text-align:center;font-size:12px}.calendar td,.calendar th{padding:6px 0}.today{background:#1556c8;color:white;border-radius:6px}.column{background:#e8f3ff;min-height:320px}.task{padding:12px;margin-top:9px}.task select{width:100%;margin-top:10px}.task p{font-size:13px;margin:6px 0}.task .row{align-items:flex-start}.task strong{overflow-wrap:anywhere}dialog{border:1px solid #a5cef2;border-radius:16px;color:#112e58;padding:24px;width:min(440px,calc(100% - 32px))}dialog::backdrop{background:#112e5860}form label{display:grid;gap:5px;margin:14px 0}input,select{border:1px solid #a5cef2;border-radius:8px;padding:8px;min-width:0}form footer{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}[hidden]{display:none!important}@media(max-width:730px){main{padding-left:52px;padding-right:14px}.grid{grid-template-columns:1fr}.tile{min-height:138px}.icon{margin-bottom:8px}.row{flex-wrap:wrap}}
-.task-scroll{overflow:auto}.task-table{width:100%;border-collapse:collapse;background:white}.task-table td,.task-table th{text-align:left;padding:12px;border-bottom:1px solid #a5cef2}.task-actions{display:flex;gap:6px;flex-wrap:wrap}.priority{display:block;color:#9e251d;font-weight:bold;margin-top:5px}.planner-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px;margin-top:18px}.planner-card{padding:20px;border:1px solid #a5cef2;border-radius:16px;background:white;overflow-wrap:anywhere}.planner-card p{margin:7px 0}.planner-card .task-actions{margin-top:14px}.deadline{margin:14px 0}.deadline progress{width:100%;accent-color:#1556c8}.deadline-track{height:9px;border-radius:8px;background:#dce9f7;overflow:hidden;margin:8px 0}.deadline-fill{height:100%;border-radius:inherit}.deadline-fill.blue{background:#1556c8}.deadline-fill.yellow{background:#d79a00}.deadline-fill.red{background:#d13c32}.deadline-fill.done{background:#20934f}.planner-tabs{display:flex;flex-wrap:nowrap;gap:10px;overflow-x:auto;padding:4px}.planner-tabs button{flex:0 0 auto;padding:12px 18px;border-radius:12px}.planner-tabs .primary{background:#e2e7fa;color:#304576;border:1px solid #bccbeb}.primary{background:#e2e7fa;color:#304576;border:1px solid #bccbeb}form label:has(input[type=checkbox]){display:flex;align-items:center;gap:10px}input[type=checkbox]{margin:0;width:18px;height:18px;flex:none}textarea{font:inherit;border:1px solid #a5cef2;border-radius:8px;padding:10px;resize:vertical}.task-description{white-space:pre-wrap;font-size:14px;line-height:1.5}</style>
+.task-scroll{overflow:auto}.task-table{width:100%;border-collapse:collapse;background:white}.task-table td,.task-table th{text-align:left;padding:12px;border-bottom:1px solid #a5cef2}.task-actions{display:flex;gap:6px;flex-wrap:wrap}.priority{display:block;color:#9e251d;font-weight:bold;margin-top:5px}.planner-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px;margin-top:18px}.planner-card{padding:20px;border:1px solid #a5cef2;border-radius:16px;background:white;overflow-wrap:anywhere}.planner-card p{margin:7px 0}.planner-card .task-actions{margin-top:14px}.deadline{margin:14px 0}.deadline progress{width:100%;accent-color:#1556c8}.deadline-track{height:9px;border-radius:8px;background:#dce9f7;overflow:hidden;margin:8px 0}.deadline-fill{height:100%;border-radius:inherit}.deadline-fill.blue{background:#1556c8}.deadline-fill.yellow{background:#d79a00}.deadline-fill.red{background:#d13c32}.deadline-fill.done{background:#20934f}.planner-tabs{display:flex;flex-wrap:nowrap;gap:10px;overflow-x:auto;padding:4px}.planner-tabs button{flex:0 0 auto;padding:12px 18px;border-radius:12px}.planner-tabs .primary{background:#e2e7fa;color:#304576;border:1px solid #bccbeb}.primary{background:#e2e7fa;color:#304576;border:1px solid #bccbeb}form label:has(input[type=checkbox]){display:flex;align-items:center;gap:10px}input[type=checkbox]{margin:0;width:18px;height:18px;flex:none}textarea{font:inherit;border:1px solid #a5cef2;border-radius:8px;padding:10px;resize:vertical}.task-description{white-space:pre-wrap;font-size:14px;line-height:1.5}.kanban{display:grid;grid-template-columns:repeat(4,minmax(255px,1fr));gap:14px;overflow-x:auto;margin-top:18px;align-items:start}.kanban-lane{margin:0;background:#eaf0fa;border-radius:14px;padding:12px;min-height:280px}.kanban-lane>h3{font-size:15px;padding:8px}.kanban-lane .planner-card{margin-top:12px;padding:14px}.planner-card[draggable=true]{cursor:grab}</style>
 <body>
 <div class="rail"><details id="menu"><summary class="handle" aria-label="Меню">☰</summary></details><aside>
 <div class="brand">ОРП</div><small>Рабочая область</small>
@@ -22,7 +22,9 @@ main{max-width:1320px;margin:auto;padding:34px 32px 60px 64px}.brand{font-weight
 <script>
 const $ = id => document.getElementById(id);
 const make = (tag,text,cls) => Object.assign(document.createElement(tag),{textContent:text,className:cls||''});
-const statuses = ['К выполнению','В работе','Готово'];
+const statuses = ['К выполнению','В работе','Готово','На проверке'];
+const stageOrder=[0,1,3,2];
+function nextStages(task){return ({0:[1],1:[0,3],3:[1,2],2:[1]})[task.status].filter(()=>[2,3].includes(task.status)?task.author===state.me:task.assignee===state.me)}
 const sections = {home:['Главная','','⌂'],planner:['Планировщик','Задачи, сроки и приоритеты','▤'],calculator:['Калькулятор нагрузки','Показатели отдела и аналитика','▥'],orbit:['Орбита','Отдельный раздел рабочей области','◎']};
 function load(key,fallback){try{return JSON.parse(localStorage.getItem('orp-workspace:'+key))??fallback}catch{return fallback}}
 function save(key,value){localStorage.setItem('orp-workspace:'+key,JSON.stringify(value))}
@@ -77,7 +79,7 @@ async function api(path,body){
 async function logout(){try{await api('logout',{});state=null;tasks=[];pins=[];category='mine';page='home';render()}catch(error){alert(error.message)}}
 $('navigation').append(button('Выйти','flat',logout));
 async function refresh(){state=await api('state');pins=load('pins:'+state.me,[]);tasks=state.tasks.map(task=>({...task,id:String(task.id)}));render()}
-async function change(payload){try{await api('tasks',payload);await refresh()}catch(error){alert(error.message)}}
+async function change(payload){try{await api('tasks',payload);await refresh()}catch(error){alert(error.message);await refresh().catch(()=>{})}}
 function loginScreen(root){
   const [a,login]=field('Логин','text',true),[b,password]=field('Пароль','password',true);
   const f=make('form'),submit=make('button','Войти','primary'),message=make('p');
@@ -109,7 +111,20 @@ function showPlanner(root){
   if(category==='all'&&me.role<2)category='mine';
   root.append(tabs);
   const list=state.tasks.filter(task=>({mine:task.author===me.id||task.assignee===me.id,shared:task.published,open:task.assignee===null,all:true})[category]);
-  const cards=make('div','','planner-cards');
+  const cards=make('div','','kanban');
+  const lanes=new Map();
+  for(const stage of stageOrder){
+    const lane=make('section','','kanban-lane');
+    const count=list.filter(task=>task.status===stage).length;
+    lane.append(make('h3',statuses[stage]+' · '+count));
+    lane.ondragover=event=>{if(event.dataTransfer.types.includes('text/plain'))event.preventDefault()};
+    lane.ondrop=event=>{
+      event.preventDefault();
+      const task=list.find(task=>String(task.id)===event.dataTransfer.getData('text/plain'));
+      if(task&&nextStages(task).includes(stage))change({id:task.id,action:'status',status:stage,expected_status:task.status});
+    };
+    cards.append(lane);lanes.set(stage,lane);
+  }
   const table=make('table','','task-table'),header=table.createTHead().insertRow();
   for(const name of ['Задача','Срок','Исполнитель','Статус','Действия'])header.append(make('th',name));
   const rows=table.createTBody();
@@ -121,10 +136,10 @@ function showPlanner(root){
     tr.insertCell().textContent=task.due||'—';
     tr.insertCell().textContent=username(task.assignee);
     const status=tr.insertCell();
-    if(task.assignee===me.id){
+    if(nextStages(task).length){
       const select=make('select');select.setAttribute('aria-label','Статус: '+task.title);
-      statuses.forEach((name,index)=>{const opt=make('option',name);opt.value=index;select.append(opt)});
-      select.value=task.status;select.onchange=()=>change({id:task.id,action:'status',status:Number(select.value)});status.append(select);
+      for(const index of [task.status,...nextStages(task)]){const opt=make('option',statuses[index]);opt.value=index;select.append(opt)}
+      select.value=task.status;select.onchange=()=>change({id:task.id,action:'status',status:Number(select.value),expected_status:task.status});status.append(select);
     }else status.textContent=statuses[task.status];
     tr.insertCell().append(actions);
     if(task.author===me.id)actions.append(button('Изменить','flat',()=>taskEditor(task)));
@@ -145,11 +160,14 @@ function showPlanner(root){
       heading.append(...cell.childNodes);
       const details=make('p',username(task.assignee));
       card.append(heading,details,deadline(task),status.firstElementChild||make('p',status.textContent),actions);
-      cards.append(card);
+      card.draggable=nextStages(task).length>0;
+      card.ondragstart=event=>{if(event.target.closest('button,select,input')){event.preventDefault();return}event.dataTransfer.setData('text/plain',String(task.id))};
+      lanes.get(task.status)?.append(card);
     }
   }
-  if(!list.length)root.append(make('p',category==='mine'?'У вас пока нет задач. Нажмите «Новая задача».':'В этой таблице пока нет задач'));
-  else if(category==='mine')root.append(cards);
+  if(category==='mine')root.append(cards);
+  else if(!list.length)root.append(make('p',category==='mine'?'У вас пока нет задач. Нажмите «Новая задача».':'В этой таблице пока нет задач'));
+
   else {const scroll=make('div','','task-scroll');scroll.append(table);root.append(scroll)}
 }
 function deadline(task){
