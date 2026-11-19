@@ -63,7 +63,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path in {"/workspace-api/state", "/workspace-api/session"}:
             self.api()
-        elif self.path == "/":
+        elif urlsplit(self.path).path == "/":
             data = (ROOT / "dist/index.html").read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
