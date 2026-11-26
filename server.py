@@ -62,7 +62,28 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        if self.path in {"/workspace-api/state", "/workspace-api/session"}:
+        if urlsplit(self.path).path in {"/calculator-plan", "/calculator-plan/"}:
+            cookies = SimpleCookie()
+            cookies.load(self.headers.get("Cookie", ""))
+            token = cookies.get("orp_session")
+            with connect() as db:
+                authorized = token and db.execute(
+                    "SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?",
+                    (token_key(token.value), int(time.time())),
+                ).fetchone()
+            if not authorized:
+                self.send_response(302)
+                self.send_header("Location", "/")
+                self.end_headers()
+                return
+            data = (ROOT / "dist/calculator-plan.html").read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        elif self.path in {"/workspace-api/state", "/workspace-api/session"}:
             self.api()
         elif urlsplit(self.path).path == "/":
             data = (ROOT / "dist/index.html").read_bytes()
@@ -272,6 +293,7 @@ def main():
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.secure_cookie = args.secure_cookie
         server.app_urls = {
+            "calculatorPlan": "/calculator-plan/",
             "calculator": app_url("ORP_CALCULATOR_URL", "https://153.51.160.244/calculator/"),
             "orbit": app_url("ORP_ORBIT_URL"),
         }
