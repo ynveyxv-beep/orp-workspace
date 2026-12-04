@@ -11,16 +11,19 @@ with tempfile.TemporaryDirectory() as tmp:
     db.execute('PRAGMA foreign_keys=ON');db.executescript(server.SCHEMA+roadmaps.SCHEMA+workload_state.SCHEMA)
     salt=secrets.token_hex(16)
     db.execute('INSERT INTO users(login,password,role) VALUES(?,?,?)',('integration',salt+':'+server.password_hash('Integration_test_2026',salt),3));db.commit()
+    server.access.migrate(db)
+    server.access.bootstrap_admin(db,'integration');db.commit()
     actor=None
     for line in sys.stdin:
         try:
             message=json.loads(line)
             handler=server.Handler.__new__(server.Handler)
             handler.path=message['path']
-            handler.server=SimpleNamespace(secure_cookie=False,app_urls={'roadmaps':'/roadmaps/'})
+            handler.server=SimpleNamespace(secure_cookie=False,app_urls={'roadmaps':'/roadmaps/','calculatorPlan':'/calculator-plan/','orgStructure':'/org-structure/','orbit':'/orbit/'})
             with db:
                 result,cookie=server.Handler.dispatch(handler,db,actor,'test-session',message.get('body'))
-            if handler.path=='/workspace-api/login':actor=db.execute('SELECT * FROM users LIMIT 1').fetchone()
+            if handler.path=='/workspace-api/login':actor=db.execute('SELECT * FROM users WHERE login=?',(message['body']['login'],)).fetchone()
+            if handler.path=='/workspace-api/logout':actor=None
             response={'status':200,'body':result}
         except roadmaps.Conflict as e:response={'status':409,'body':{'error':str(e)}}
         except PermissionError as e:response={'status':403,'body':{'error':str(e)}}

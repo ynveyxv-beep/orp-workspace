@@ -1,5 +1,6 @@
 """Shared roadmaps. Every signed-in employee can read; only the author edits."""
 from datetime import date
+import access_control as access
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS roadmaps(
@@ -27,18 +28,20 @@ def text(value, limit, required=False):
 
 def dispatch(db, actor, body):
     if body is None:
-        maps = [dict(r) for r in db.execute('SELECT * FROM roadmaps ORDER BY id DESC')]
-        items = [dict(r) for r in db.execute('SELECT * FROM roadmap_items ORDER BY starts,kind,id')]
+        maps = [dict(r) for r in db.execute('SELECT * FROM roadmaps ORDER BY id DESC') if access.roadmap_allowed(db,actor,r)]
+        visible={m['id'] for m in maps}
+        items = [dict(r) for r in db.execute('SELECT * FROM roadmap_items ORDER BY starts,kind,id') if r['roadmap'] in visible]
         return {'roadmaps': maps, 'items': items}
     action = body.get('action')
     if action == 'create':
+        access.require(db,actor,'roadmaps','create',actor['id'])
         title = text(body.get('title'), 200, True)
         cursor = db.execute('INSERT INTO roadmaps(title,owner) VALUES(?,?)', (title, actor['id']))
         return {'id': cursor.lastrowid}
     map_id = integer(body.get('roadmap'))
     roadmap = db.execute('SELECT * FROM roadmaps WHERE id=?', (map_id,)).fetchone()
-    if not roadmap or roadmap['owner'] != actor['id']:
-        raise PermissionError('Изменять дорожную карту может только её автор')
+    if not roadmap or not access.roadmap_allowed(db,actor,roadmap,'delete' if action=='delete' else 'edit'):
+        raise PermissionError('Нет права изменять эту дорожную карту')
     if type(body.get('revision')) is not int or body['revision'] != roadmap['revision']:
         raise Conflict('Карта изменена в другой вкладке. Обновите её и повторите изменение.')
     if action == 'rename':
@@ -68,7 +71,7 @@ def dispatch(db, actor, body):
         assignee = body.get('assignee')
         if assignee is not None:
             user = db.execute('SELECT * FROM users WHERE id=?', (integer(assignee),)).fetchone()
-            if not user or not (user['id'] == actor['id'] or user['role'] < actor['role']):
+            if not user or not access.can_assign(db,actor,user,'roadmaps'):
                 # Preserve an existing assignee when the user's role later changed.
                 existing = db.execute('SELECT assignee FROM roadmap_items WHERE id=? AND roadmap=?', (body.get('id'),map_id)).fetchone()
                 if not existing or existing['assignee'] != assignee:
@@ -76,7 +79,7 @@ def dispatch(db, actor, body):
         task_id = body.get('task_id')
         if task_id is not None:
             task = db.execute('SELECT * FROM tasks WHERE id=?', (integer(task_id),)).fetchone()
-            if not task or not (task['author']==actor['id'] or task['assignee']==actor['id'] or task['assignee'] is None or task['published'] or actor['role']>=2):
+            if not task or not access.task_visible(db,actor,task):
                 raise PermissionError('Связанная задача недоступна')
         values = (title,kind,start,end,progress,assignee,criterion,task_id)
         if body.get('id') is None:

@@ -14,6 +14,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 import workload_state
 import roadmaps
+import access_control as access
 
 ROOT = Path(__file__).resolve().parent
 def app_url(name, default=""):
@@ -64,21 +65,28 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        if urlsplit(self.path).path in {"/calculator-plan", "/calculator-plan/", "/org-structure", "/org-structure/", "/roadmaps", "/roadmaps/"}:
+        if urlsplit(self.path).path in {"/calculator-plan", "/calculator-plan/", "/org-structure", "/org-structure/", "/roadmaps", "/roadmaps/", "/admin", "/admin/"}:
             cookies = SimpleCookie()
             cookies.load(self.headers.get("Cookie", ""))
             token = cookies.get("orp_session")
             with connect() as db:
                 authorized = token and db.execute(
-                    "SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?",
+                    "SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?",
                     (token_key(token.value), int(time.time())),
                 ).fetchone()
-            if not authorized:
+            if not access.active(authorized):
                 self.send_response(302)
                 self.send_header("Location", "/")
                 self.end_headers()
                 return
-            filename="roadmaps.html" if urlsplit(self.path).path.startswith("/roadmaps") else "org-structure.html" if urlsplit(self.path).path.startswith("/org-structure") else "calculator-plan.html"
+            route=urlsplit(self.path).path
+            resource='admin' if route.startswith('/admin') else 'roadmaps' if route.startswith('/roadmaps') else 'orgStructure' if route.startswith('/org-structure') else 'calculatorPlan'
+            with connect() as db:
+                permitted=access.is_admin(db,authorized) if resource=='admin' else access.allowed(db,authorized,resource,entry=True)
+            if not permitted:
+                self.reply(403,{'error':'Нет доступа к разделу'})
+                return
+            filename="admin.html" if resource=="admin" else "roadmaps.html" if urlsplit(self.path).path.startswith("/roadmaps") else "org-structure.html" if urlsplit(self.path).path.startswith("/org-structure") else "calculator-plan.html"
             data = (ROOT / "dist" / filename).read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -86,10 +94,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
-        elif urlsplit(self.path).path in {"/workspace-api/state", "/workspace-api/session", "/workspace-api/load-calculation", "/workspace-api/apps", "/workspace-api/roadmaps"}:
+        elif urlsplit(self.path).path in {"/workspace-api/state", "/workspace-api/session", "/workspace-api/load-calculation", "/workspace-api/apps", "/workspace-api/roadmaps", "/workspace-api/admin"}:
             self.api()
-        elif urlsplit(self.path).path == "/":
-            data = (ROOT / "dist/index.html").read_bytes()
+        elif urlsplit(self.path).path in {"/", "/accept-invite/"}:
+            data = (ROOT / "dist" / ("invite.html" if urlsplit(self.path).path=="/accept-invite/" else "index.html")).read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
@@ -104,7 +112,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             size = int(self.headers.get("Content-Length", 0))
-            limit=workload_state.MAX_LOAD_BODY if urlsplit(self.path).path=="/workspace-api/load-calculation" else 8192
+            limit=workload_state.MAX_LOAD_BODY if urlsplit(self.path).path=="/workspace-api/load-calculation" else 65536 if urlsplit(self.path).path=="/workspace-api/admin" else 8192
             if not 0 < size <= limit or self.headers.get("Transfer-Encoding"):
                 raise ValueError
             body = json.loads(self.rfile.read(size))
@@ -130,7 +138,7 @@ class Handler(BaseHTTPRequestHandler):
                 ).fetchone()
                 result, cookie = self.dispatch(db, actor, key, body)
             self.reply(200, result, cookie)
-        except roadmaps.Conflict as error:
+        except (roadmaps.Conflict, access.Conflict) as error:
             self.reply(409, {"error": str(error)})
         except workload_state.CalculationConflict as error:
             self.reply(409, {"error": str(error), "revision": error.revision})
@@ -145,46 +153,70 @@ class Handler(BaseHTTPRequestHandler):
         cookie_flags = "; Path=/; HttpOnly; SameSite=Strict"
         if self.server.secure_cookie:
             cookie_flags += "; Secure"
+        if self.path == "/workspace-api/accept-invite" and body is not None:
+            return access.accept_invite(db,body,password_hash), None
         if self.path == "/workspace-api/login" and body is not None:
             login, password = body.get("login"), body.get("password")
             if not isinstance(login, str) or not isinstance(password, str) or len(password) > 256:
                 raise PermissionError("Неверный логин или пароль")
             user = db.execute("SELECT * FROM users WHERE login=?", (login.strip(),)).fetchone()
             salt, expected = user["password"].split(":") if user else ("0"*32, "0"*128)
-            if not hmac.compare_digest(password_hash(password, salt), expected) or not user:
+            if not hmac.compare_digest(password_hash(password, salt), expected) or not access.active(user):
                 raise PermissionError("Неверный логин или пароль")
             token = secrets.token_urlsafe(32)
             now = int(time.time())
             db.execute("DELETE FROM sessions WHERE token=? OR expires<=?", (key, now))
             db.execute("INSERT INTO sessions VALUES(?,?,?)", (token_key(token), user["id"], now + 28800))
             return {}, "orp_session=" + token + cookie_flags
-        if actor is None:
+        if actor is not None:
+            actor=db.execute('SELECT * FROM users WHERE id=?',(actor['id'],)).fetchone()
+        if not access.active(actor):
             raise PermissionError("Войдите в рабочую область")
         route=urlsplit(self.path).path
+        if route == "/workspace-api/admin":
+            return access.dispatch(db,actor,body,password_hash), None
         if route == "/workspace-api/roadmaps":
+            access.require(db,actor,'roadmaps',entry=True)
             return roadmaps.dispatch(db, actor, body), None
         if route == "/workspace-api/apps" and body is None:
-            return self.server.app_urls, None
+            return access.filtered_apps(db,actor,self.server.app_urls), None
         if route == "/workspace-api/load-calculation":
             if body is None:
-                return workload_state.read_state(db, ROOT, parse_qs(urlsplit(self.path).query).get("after",[None])[0]), None
+                if not (access.allowed(db,actor,'calculatorPlan',entry=True) or access.allowed(db,actor,'orgStructure',entry=True)):
+                    raise PermissionError('Нет доступа к расчёту')
+            else: access.require(db,actor,'calculatorPlan','edit',entry=True)
+            if body is None:
+                result=workload_state.read_state(db, ROOT, parse_qs(urlsplit(self.path).query).get("after",[None])[0])
+                result['canEdit']=access.allowed(db,actor,'calculatorPlan','edit',entry=True)
+                return result, None
             return workload_state.write_state(db,actor,body), None
-        if self.path == "/workspace-api/session" and body is None:
-            return {}, None
+        if route == "/workspace-api/session" and body is None:
+            original=getattr(self,'headers',{}).get('X-Original-URI','')
+            resource=parse_qs(urlsplit(self.path).query).get('resource',[None])[0]
+            if original:
+                resource=None
+                for prefix,name in [('/calculator/','calculator'),('/orbit/','orbit'),('/ocr/','ocr'),('/transcription/','transcription')]:
+                    if urlsplit(original).path.startswith(prefix):resource=name;break
+                if original and not resource:resource='calculator'
+            if resource:
+                if resource not in access.RESOURCES:raise PermissionError('Неизвестный раздел')
+                access.require(db,actor,resource,entry=True)
+            return access.context(db,actor), None
         if self.path == "/workspace-api/logout" and body is not None:
             db.execute("DELETE FROM sessions WHERE token=?", (key,))
             return {}, "orp_session=; Max-Age=0" + cookie_flags
         if self.path == "/workspace-api/state" and body is None:
-            users = [dict(row) for row in db.execute("SELECT id,login,role FROM users ORDER BY login")]
-            tasks = [dict(row) for row in db.execute(
-                """SELECT * FROM tasks WHERE author=? OR assignee=? OR assignee IS NULL OR published=1 OR ?
-                ORDER BY important DESC, NULLIF(due,'') IS NULL, due, id DESC""",
-                (actor["id"], actor["id"], actor["role"] >= 2))]
-            claims = [dict(row) for row in db.execute(
-                """SELECT c.* FROM claims c JOIN tasks t ON t.id=c.task_id
-                WHERE t.author=? OR c.user_id=?""", (actor["id"], actor["id"]))]
-            return {"me": actor["id"], "users": users, "tasks": tasks, "claims": claims, "events": [dict(row) for row in db.execute("SELECT * FROM events WHERE owner=? ORDER BY starts", (actor["id"],))], "roles": ROLES, "apps": self.server.app_urls}, None
+            users = [access.public_user(row) for row in db.execute('SELECT * FROM users ORDER BY login')]
+            tasks = [dict(row) for row in db.execute('SELECT * FROM tasks ORDER BY important DESC, due, id DESC') if access.task_visible(db,actor,row)]
+            visible_ids={t['id'] for t in tasks}
+            claims=[dict(row) for row in db.execute('SELECT c.* FROM claims c JOIN tasks t ON t.id=c.task_id WHERE t.author=? OR c.user_id=?',(actor['id'],actor['id'])) if row['task_id'] in visible_ids]
+            ctx=access.context(db,actor)
+            return {'me':actor['id'],'users':users,'tasks':tasks,'claims':claims,
+                    'events':[dict(row) for row in db.execute('SELECT * FROM events WHERE owner=? ORDER BY starts',(actor['id'],))] if access.allowed(db,actor,'planner',entry=True) else [],
+                    'roles':ROLES,'apps':access.filtered_apps(db,actor,self.server.app_urls),'access':ctx,
+                    'sections':[key for key in access.RESOURCES if access.allowed(db,actor,key,entry=True)],'positions':access.POSITIONS}, None
         if self.path == "/workspace-api/events" and body is not None:
+            access.require(db,actor,'planner','edit' if body.get('action')=='delete' else 'create',actor['id'])
             if body.get("action") == "delete":
                 db.execute("DELETE FROM events WHERE id=? AND owner=?", (int(body["id"]), actor["id"]))
             elif body.get("action") == "create":
@@ -202,6 +234,7 @@ class Handler(BaseHTTPRequestHandler):
             return {}, None
         if self.path != "/workspace-api/tasks" or body is None:
             raise ValueError("Неизвестная операция")
+        access.require(db,actor,'planner',entry=True)
         self.update_task(db, actor, body)
         return {}, None
 
@@ -211,11 +244,15 @@ class Handler(BaseHTTPRequestHandler):
             if value is None:
                 return None
             user = db.execute("SELECT * FROM users WHERE id=?", (int(value),)).fetchone()
-            if not user or not can_assign(actor, user):
+            # Keep the existing assignee when editing a task after a hierarchy change.
+            previous=db.execute('SELECT assignee FROM tasks WHERE id=?',(body.get('id'),)).fetchone() if action=='edit' else None
+            same=previous is not None and previous['assignee']==(user['id'] if user else None)
+            if not user or (not same and not access.can_assign(db, actor, user)):
                 raise PermissionError("Назначение вне вашей иерархии")
             return user["id"]
 
         if action in {"create", "edit"}:
+            access.require(db,actor,'planner','create' if action=='create' else 'edit',actor['id'])
             title, due = body["title"], body.get("due", "")
             if not isinstance(title, str) or not isinstance(due, str):
                 raise ValueError("Некорректное название или срок")
@@ -234,22 +271,28 @@ class Handler(BaseHTTPRequestHandler):
                            (title, due, actor["id"], target, important, int(time.time()), description))
             else:
                 task_id = int(body["id"])
-                task = db.execute("SELECT * FROM tasks WHERE id=? AND author=?", (task_id, actor["id"])).fetchone()
+                task = db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
                 if not task:
-                    raise PermissionError("Задачу может изменить только автор")
+                    raise PermissionError("Задача не найдена")
+                access.require(db,actor,'planner','edit',task['author'])
                 db.execute("UPDATE tasks SET title=?,due=?,assignee=?,important=?,description=?,status=? WHERE id=?",
                            (title, due, target, important, description, task["status"] if task["assignee"] == target else 0, task_id))
                 if target is not None:
                     db.execute("UPDATE claims SET state='rejected' WHERE task_id=? AND state='pending'", (task_id,))
             return
 
+        if action in {"approve","reject"}:
+            access.require(db,actor,'planner','edit',actor['id'])
         task_id = int(body["id"])
         task = db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
         if not task:
             raise ValueError("Задача не найдена")
-        if action == "publish" and actor["role"] >= 2:
+        if not access.task_visible(db,actor,task):raise PermissionError('Задача недоступна')
+        if action == "publish":
+            access.require(db,actor,'planner','publish',task['author'])
             db.execute("UPDATE tasks SET published=? WHERE id=?", (body.get("published") is True, task_id))
         elif action == "status":
+            access.require(db,actor,'planner','edit',actor['id'])
             status = int(body["status"])
             if status not in range(4):
                 raise ValueError("Неизвестный статус")
@@ -264,6 +307,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise PermissionError("Переход недоступен. Результат принимает автор задачи")
             db.execute("UPDATE tasks SET status=? WHERE id=?", (status, task_id))
         elif action == "claim" and task["assignee"] is None:
+            access.require(db,actor,'planner','create',actor['id'])
             db.execute("INSERT OR IGNORE INTO claims(task_id,user_id) VALUES(?,?)", (task_id, actor["id"]))
         elif action in {"approve", "reject"} and task["author"] == actor["id"] and task["assignee"] is None:
             candidate = int(body["user"])
@@ -281,6 +325,7 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--add-user", nargs=2, metavar=("LOGIN", "ROLE"))
+    parser.add_argument("--grant-admin", metavar="LOGIN")
     parser.add_argument("--port", type=int, default=8790)
     parser.add_argument("--secure-cookie", action="store_true")
     args = parser.parse_args()
@@ -288,22 +333,33 @@ def main():
     try:
         with db:
             db.executescript(SCHEMA + workload_state.SCHEMA + roadmaps.SCHEMA)
+            access.migrate(db)
+            db.commit()
             db.execute('BEGIN IMMEDIATE')
             columns = {column['name'] for column in db.execute('PRAGMA table_info(tasks)')}
             if 'description' not in columns:
                 db.execute("ALTER TABLE tasks ADD COLUMN description TEXT NOT NULL DEFAULT ''")
             if 'created_at' not in columns:
                 db.execute('ALTER TABLE tasks ADD COLUMN created_at INTEGER')
+            if args.grant_admin:
+                access.bootstrap_admin(db,args.grant_admin)
+                print('Администратор назначен:',args.grant_admin)
+                return
             if args.add_user:
                 login, role = args.add_user
-                if not login.strip() or role not in {"0", "1", "2", "3"}:
-                    parser.error("Укажите логин и роль 0–3")
+                position=role if role in access.POSITIONS else {'0':'МС','1':'С','2':'ВС','3':'ГС'}.get(role)
+                if not login.strip() or not position:
+                    parser.error('Укажите логин и должность: МС, С, ВС, СС, ГС, РП1, РП2, РП3 (или прежний номер 0–3)')
+                legacy={'МС':0,'С':1,'ВС':2,'СС':2,'ГС':3,'РП1':3,'РП2':3,'РП3':3}[position]
                 password = getpass.getpass("Password: ")
                 if not 12 <= len(password) <= 256:
                     parser.error("Пароль должен содержать 12–256 символов")
                 salt = secrets.token_hex(16)
                 db.execute("INSERT INTO users(login,password,role) VALUES(?,?,?)",
-                           (login.strip(), salt + ":" + password_hash(password, salt), int(role)))
+                           (login.strip(), salt + ":" + password_hash(password, salt), legacy))
+                created=db.execute('SELECT id FROM users WHERE login=?',(login.strip(),)).fetchone()[0]
+                db.execute('UPDATE users SET position=? WHERE id=?',(position,created))
+                access.assign_position_role(db,created,position)
                 return
     finally:
         db.close()
@@ -313,6 +369,8 @@ def main():
             "calculatorPlan": "/calculator-plan/",
             "orgStructure": "/org-structure/",
             "roadmaps": "/roadmaps/",
+            "ocr": app_url("ORP_OCR_URL", "/ocr/"),
+            "transcription": app_url("ORP_TRANSCRIPTION_URL", "/transcription/"),
             "calculator": app_url("ORP_CALCULATOR_URL", "https://153.51.160.244/calculator/"),
             "orbit": app_url("ORP_ORBIT_URL"),
         }

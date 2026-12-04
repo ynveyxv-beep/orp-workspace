@@ -10,6 +10,9 @@ server.connect=connect
 with connect() as db:
  db.executescript(server.SCHEMA+workload_state.SCHEMA+server.roadmaps.SCHEMA);salt=secrets.token_hex(16)
  db.execute('INSERT INTO users(login,password,role) VALUES(?,?,?)',('integration',salt+':'+server.password_hash('Integration_test_2026',salt),3))
+with connect() as db:
+ server.access.migrate(db)
+ server.access.bootstrap_admin(db,'integration')
 with ThreadingHTTPServer(('127.0.0.1',int(os.getenv('ORP_TEST_PORT','0'))),server.Handler) as http:
  http.secure_cookie=False;http.app_urls={'calculatorPlan':'/calculator-plan/','roadmaps':'/roadmaps/','orgStructure':'/org-structure/','calculator':'/calculator/','orbit':'/orbit/'}
  print(http.server_port,flush=True)

@@ -8,6 +8,8 @@ class RoadmapTests(unittest.TestCase):
         self.db=sqlite3.connect(':memory:');self.db.row_factory=sqlite3.Row
         self.db.execute('PRAGMA foreign_keys=ON');self.db.executescript(server.SCHEMA+roadmaps.SCHEMA)
         self.db.executemany('INSERT INTO users(id,login,password,role) VALUES(?,?,?,?)',[(1,'chief','-',3),(2,'junior','-',0),(3,'peer','-',3)])
+        server.access.migrate(self.db)
+        self.db.execute('UPDATE users SET manager=1 WHERE id=2')
         self.actor=self.db.execute('SELECT * FROM users WHERE id=1').fetchone()
         self.map=roadmaps.dispatch(self.db,self.actor,{'action':'create','title':'План'})['id']
     def tearDown(self): self.db.close()

@@ -24,8 +24,8 @@ const $ = id => document.getElementById(id);
 const make = (tag,text,cls) => Object.assign(document.createElement(tag),{textContent:text,className:cls||''});
 const statuses = ['К выполнению','В работе','Готово','На проверке'];
 const stageOrder=[0,1,3,2];
-function nextStages(task){return ({0:[1],1:[0,3],3:[1,2],2:[1]})[task.status].filter(()=>[2,3].includes(task.status)?task.author===state.me:task.assignee===state.me)}
-const sections = {home:['Главная','','⌂'],planner:['Планировщик','Задачи, сроки и приоритеты','▤'],roadmaps:['Дорожные карты','Этапы, сроки и контрольные точки',''],orgStructure:['Оргструктура','Организационная структура, роли и метрики',''],calculatorPlan:['Новый калькулятор','Планирование нагрузки по новой модели Excel',''],calculator:['Калькулятор нагрузки','Показатели отдела и аналитика','▥'],orbit:['Орбита','Отдельный раздел рабочей области','◎']};
+function nextStages(task){if(!can('planner','edit',state.me))return [];return ({0:[1],1:[0,3],3:[1,2],2:[1]})[task.status].filter(()=>[2,3].includes(task.status)?task.author===state.me:task.assignee===state.me)}
+const sections = {admin:['Администрирование','Пользователи, роли и доступы',''],home:['Главная','','⌂'],planner:['Планировщик','Задачи, сроки и приоритеты','▤'],roadmaps:['Дорожные карты','Этапы, сроки и контрольные точки',''],orgStructure:['Оргструктура','Организационная структура, роли и метрики',''],calculatorPlan:['Новый калькулятор','Планирование нагрузки по новой модели Excel',''],calculator:['Калькулятор нагрузки','Показатели отдела и аналитика','▥'],orbit:['Орбита','Отдельный раздел рабочей области','◎'],ocr:['OCR','Обработка документов',''],transcription:['Расшифровка','Расшифровка записей','']};
 function load(key,fallback){try{return JSON.parse(localStorage.getItem('orp-workspace:'+key))??fallback}catch{return fallback}}
 function save(key,value){localStorage.setItem('orp-workspace:'+key,JSON.stringify(value))}
 let tasks=[];
@@ -33,13 +33,15 @@ let pins=[];
 let links=load('links',[]);
 let page=new URLSearchParams(location.search).get('section')==='planner'?'planner':'home';
 function button(text,cls,action){const node=make('button',text,cls);node.type='button';node.onclick=action;return node}
-function navigate(key){const url=state?.apps?.[key];if(url){location.assign(url);return}page=key;if(key==='planner')category='mine';$('menu').open=false;render()}
-for(const [key,[title]] of Object.entries(sections)) $('navigation').append(button(title,'flat',()=>navigate(key)));
+function navigate(key){if(key==='admin'){location.assign('/admin/');return}if(!sectionAllowed(key))return;const url=state?.apps?.[key];if(url){location.assign(url);return}page=key;if(key==='planner')category='mine';$('menu').open=false;render()}
+for(const [key,[title]] of Object.entries(sections)){const b=button(title,'flat',()=>navigate(key));b.dataset.section=key;$('navigation').append(b)}
 function render(){
   const [title,subtitle]=sections[page];
   const root=$('view');
   document.querySelector('.rail').hidden=!state;
+  document.querySelectorAll('[data-section]').forEach(n=>n.hidden=!sectionAllowed(n.dataset.section));
   if(!state){root.replaceChildren(make('h1','Рабочая область ОРП'));loginScreen(root);return}
+  if(!sectionAllowed(page)){root.replaceChildren(make('h1','Нет доступа к разделу'));return}
   root.replaceChildren(make('h1',page==='home'?'Рабочая область ОРП':title),make('p',page==='home'?'Выберите раздел, чтобы начать работу':subtitle));
   $('pinned').replaceChildren(...pins.map(id=>tasks.find(task=>task.id===id)).filter(Boolean).map(task=>make('li',task.title)));
   if(!pins.length)$('pinned').append(make('li','Выберите задачи в планировщике'));
@@ -49,7 +51,8 @@ function render(){
 }
 function showHome(root){
   const grid=make('div','','grid');
-  for(const key of ['planner','roadmaps','calculatorPlan','orgStructure','calculator','orbit']){
+  for(const key of ['planner','roadmaps','calculatorPlan','orgStructure','calculator','orbit','ocr','transcription','admin']){
+    if(!sectionAllowed(key))continue;
     const [title,description,icon]=sections[key];
     const tile=button('','tile',()=>navigate(key));
     const inside=make('div','','inside');
@@ -69,6 +72,9 @@ function showHome(root){
 }
 let state=null, category='mine';
 const current=()=>state.users.find(user=>user.id===state.me);
+function sectionAllowed(key){return !!state&&(key==='home'||(key==='admin'?state.access.admin:state.sections.includes(key)))}
+function can(resource,action,target=state?.me){if(state?.access?.admin)return true;return !!state?.access?.grants.some(g=>g.resource===resource&&g.action===action&&(g.scope==='all'||target===state.me||g.scope==='team'&&state.access.team.includes(target)||g.scope==='department'&&current().department!==null&&state.users.find(u=>u.id===target)?.department===current().department))}
+
 const username=id=>state.users.find(user=>user.id===id)?.login||'Не назначен';
 async function api(path,body){
   const response=await fetch('/workspace-api/'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -91,7 +97,7 @@ function taskEditor(task,creating=false){
   const [a,title]=field('Название','text',true),[b,due]=field('Срок','date',false),[c,important]=field('Очень важная','checkbox',false);
   const assignee=make('select'),label=make('label','Исполнитель');
   label.append(assignee);
-  const options=[{id:'',login:'Не назначен'},...state.users.filter(user=>user.id===state.me||user.role<current().role)];
+  const options=[{id:'',login:'Не назначен'},...state.users.filter(user=>state.access.assignable.includes(user.id)||existing&&user.id===task.assignee)];
   for(const user of options){const option=make('option',user.login);option.value=user.id;assignee.append(option)}
   const description=make('textarea');description.maxLength=10000;description.rows=5;description.value=task?.description||'';
   const descriptionLabel=make('label','Описание задачи');descriptionLabel.append(description);
@@ -103,13 +109,13 @@ function taskEditor(task,creating=false){
 function showPlanner(root){
   if(!state){loginScreen(root);return}
   const me=current(), row=make('div','','row');
-  row.append(make('p',me.login+' · '+state.roles[me.role]),button('Выйти','flat',logout));
-  root.append(row,button('+ Новая задача','primary',()=>taskEditor()));
+  row.append(make('p',me.login+' · '+me.position+' — '+state.positions[me.position]),button('Выйти','flat',logout));
+  root.append(row);if(can('planner','create'))root.append(button('+ Новая задача','primary',()=>taskEditor()));
   const tabs=make('nav','','planner-tabs');
   const options=[['mine','Мои задачи'],['list','Список моих задач'],['calendar','Календарь'],['shared','Общая таблица'],['open','Неназначенные']];
-  if(me.role>=2)options.push(['all','Все задачи']);
+  if(state.access.admin||state.access.grants.some(g=>g.resource==='planner'&&g.action==='view'&&g.scope!=='own'))options.push(['all','Доступные задачи']);
   for(const [key,title] of options){const tab=button(title,category===key?'primary':'flat',()=>{category=key;render()});tab.setAttribute('aria-pressed',String(category===key));tabs.append(tab)}
-  if(category==='all'&&me.role<2)category='mine';
+  if(category==='all'&&!options.some(o=>o[0]==='all'))category='mine';
   root.append(tabs);
   if(category==='calendar'){showPersonalCalendar(root);return}
   const list=state.tasks.filter(task=>({mine:task.author===me.id||task.assignee===me.id,list:task.assignee===me.id,shared:task.published,open:task.assignee===null,all:true})[category]);
@@ -144,15 +150,15 @@ function showPlanner(root){
       select.value=task.status;select.onchange=()=>change({id:task.id,action:'status',status:Number(select.value),expected_status:task.status});status.append(select);
     }else status.textContent=statuses[task.status];
     tr.insertCell().append(actions);
-    if(task.author===me.id)actions.append(button('Изменить','flat',()=>taskEditor(task)));
-    if(me.role>=2)actions.append(button(task.published?'Снять с публикации':'Опубликовать','flat',()=>change({id:task.id,action:'publish',published:!task.published})));
-    if(task.assignee===null){
+    if(can('planner','edit',task.author))actions.append(button('Изменить','flat',()=>taskEditor(task)));
+    if(can('planner','publish',task.author))actions.append(button(task.published?'Снять с публикации':'Опубликовать','flat',()=>change({id:task.id,action:'publish',published:!task.published})));
+    if(task.assignee===null&&can('planner','create')){
       const own=state.claims.find(c=>c.task_id===task.id&&c.user_id===me.id);
       actions.append(own?make('span',own.state==='pending'?'Заявка подана':'Заявка отклонена'):button('Хочу взять','flat',()=>change({id:task.id,action:'claim'})));
       if(task.author===me.id)for(const claim of state.claims.filter(c=>c.task_id===task.id&&c.state==='pending')){
         const candidate=state.users.find(user=>user.id===claim.user_id);
         actions.append(make('span','Заявка: '+candidate.login));
-        if(candidate.id===me.id||candidate.role<me.role)actions.append(button('Одобрить','flat',()=>change({id:task.id,action:'approve',user:candidate.id})));
+        if(state.access.assignable.includes(candidate.id))actions.append(button('Одобрить','flat',()=>change({id:task.id,action:'approve',user:candidate.id})));
         actions.append(button('Отклонить','flat',()=>change({id:task.id,action:'reject',user:candidate.id})));
       }
     }
@@ -194,7 +200,7 @@ function showPersonalCalendar(root){
   root.append(head,grid,make('h3',new Intl.DateTimeFormat('ru',{dateStyle:'long',timeZone:'UTC'}).format(new Date(personalDay))));
   const actions=make('div','','row');
   actions.append(button('Добавить задачу','flat',()=>taskEditor({due:personalDay},true)),button('Добавить встречу','primary',addMeeting));
-  root.append(actions,make('p','Время встреч — московское.'));
+  if(can('planner','create'))root.append(actions);root.append(make('p','Время встреч — московское.'));
   const tasks=state.tasks.filter(t=>t.assignee===state.me&&t.due===personalDay);
   const events=state.events.filter(e=>e.starts.slice(0,10)===personalDay);
   if(!tasks.length&&!events.length)root.append(make('p','На этот день записей нет.'));
@@ -203,7 +209,7 @@ function showPersonalCalendar(root){
     const card=make('article','','planner-card');
     card.append(make('h3',meeting.title),make('p','Встреча · '+meeting.starts.slice(11)+' МСК'),make('p',meeting.description,'task-description'),
       button('Удалить встречу','flat',async()=>{if(!confirm('Удалить встречу?'))return;try{await api('events',{action:'delete',id:meeting.id});await refresh()}catch(error){alert(error.message)}}));
-    root.append(card);
+    if(!can('planner','edit'))card.querySelector('button').hidden=true;root.append(card);
   }
 }
 function addMeeting(){

@@ -721,4 +721,18 @@ async function refreshConnectedWorkload(){if(location.protocol==='file:')return;
 if(location.protocol!=='file:'){addWorkspaceNavigation();refreshConnectedWorkload();setInterval(()=>{if(!document.hidden)refreshConnectedWorkload()},2000);window.addEventListener('focus',refreshConnectedWorkload);window.addEventListener('storage',e=>{if(e.key==='orp-workload-revision')refreshConnectedWorkload()});}
 
 const originalConnectedDetail=metricDetail;metricDetail=function(row){const automatic=connectedDirections()&&mode==='plan'&&[3,4,5,10].includes(row),fields=metricFields[row];if(automatic)delete metricFields[row];try{return originalConnectedDetail(row)}finally{if(fields)metricFields[row]=fields}};
+</script><script>// Navigation reflects server permissions. Authorization itself remains on the server.
+(function(){
+ if(location.protocol==='file:')return;
+ const sections={'/':'home','/admin/':'admin','/calculator-plan/':'calculatorPlan','/org-structure/':'orgStructure','/roadmaps/':'roadmaps','/calculator/':'calculator','/orbit/':'orbit','/ocr/':'ocr','/transcription/':'transcription'};
+ fetch('/workspace-api/state',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(state=>{
+  if(!state)return;
+  for(const a of document.querySelectorAll('nav a')){
+   const url=new URL(a.href,location.href);if(url.origin!==location.origin)continue;
+   const key=url.pathname==='/'&&url.searchParams.get('section')==='planner'?'planner':sections[url.pathname];
+   if(key&&key!=='home')a.hidden=key==='admin'?!state.access.admin:!state.sections.includes(key);
+  }
+  if(!state.sections.includes('calculator'))for(const b of document.querySelectorAll('[data-screen="superset"],[data-screen="dashboards"]'))b.hidden=true;
+ }).catch(()=>{});
+})();
 </script></body></html>
