@@ -1,2 +1,5 @@
 workspace.sqlite3*
 __pycache__/
+
+*.log
+tests/artifacts/

@@ -11,7 +11,9 @@ from datetime import date
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
+import workload_state
+import roadmaps
 
 ROOT = Path(__file__).resolve().parent
 def app_url(name, default=""):
@@ -62,7 +64,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        if urlsplit(self.path).path in {"/calculator-plan", "/calculator-plan/"}:
+        if urlsplit(self.path).path in {"/calculator-plan", "/calculator-plan/", "/org-structure", "/org-structure/", "/roadmaps", "/roadmaps/"}:
             cookies = SimpleCookie()
             cookies.load(self.headers.get("Cookie", ""))
             token = cookies.get("orp_session")
@@ -76,14 +78,15 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Location", "/")
                 self.end_headers()
                 return
-            data = (ROOT / "dist/calculator-plan.html").read_bytes()
+            filename="roadmaps.html" if urlsplit(self.path).path.startswith("/roadmaps") else "org-structure.html" if urlsplit(self.path).path.startswith("/org-structure") else "calculator-plan.html"
+            data = (ROOT / "dist" / filename).read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
-        elif self.path in {"/workspace-api/state", "/workspace-api/session"}:
+        elif urlsplit(self.path).path in {"/workspace-api/state", "/workspace-api/session", "/workspace-api/load-calculation", "/workspace-api/apps", "/workspace-api/roadmaps"}:
             self.api()
         elif urlsplit(self.path).path == "/":
             data = (ROOT / "dist/index.html").read_bytes()
@@ -101,7 +104,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             size = int(self.headers.get("Content-Length", 0))
-            if not 0 < size <= 8192 or self.headers.get("Transfer-Encoding"):
+            limit=workload_state.MAX_LOAD_BODY if urlsplit(self.path).path=="/workspace-api/load-calculation" else 8192
+            if not 0 < size <= limit or self.headers.get("Transfer-Encoding"):
                 raise ValueError
             body = json.loads(self.rfile.read(size))
             if not isinstance(body, dict):
@@ -126,6 +130,10 @@ class Handler(BaseHTTPRequestHandler):
                 ).fetchone()
                 result, cookie = self.dispatch(db, actor, key, body)
             self.reply(200, result, cookie)
+        except roadmaps.Conflict as error:
+            self.reply(409, {"error": str(error)})
+        except workload_state.CalculationConflict as error:
+            self.reply(409, {"error": str(error), "revision": error.revision})
         except PermissionError as error:
             self.reply(403, {"error": str(error)})
         except (ValueError, TypeError, KeyError, OverflowError) as error:
@@ -152,6 +160,15 @@ class Handler(BaseHTTPRequestHandler):
             return {}, "orp_session=" + token + cookie_flags
         if actor is None:
             raise PermissionError("Войдите в рабочую область")
+        route=urlsplit(self.path).path
+        if route == "/workspace-api/roadmaps":
+            return roadmaps.dispatch(db, actor, body), None
+        if route == "/workspace-api/apps" and body is None:
+            return self.server.app_urls, None
+        if route == "/workspace-api/load-calculation":
+            if body is None:
+                return workload_state.read_state(db, ROOT, parse_qs(urlsplit(self.path).query).get("after",[None])[0]), None
+            return workload_state.write_state(db,actor,body), None
         if self.path == "/workspace-api/session" and body is None:
             return {}, None
         if self.path == "/workspace-api/logout" and body is not None:
@@ -270,7 +287,7 @@ def main():
     db = connect()
     try:
         with db:
-            db.executescript(SCHEMA)
+            db.executescript(SCHEMA + workload_state.SCHEMA + roadmaps.SCHEMA)
             db.execute('BEGIN IMMEDIATE')
             columns = {column['name'] for column in db.execute('PRAGMA table_info(tasks)')}
             if 'description' not in columns:
@@ -294,10 +311,12 @@ def main():
         server.secure_cookie = args.secure_cookie
         server.app_urls = {
             "calculatorPlan": "/calculator-plan/",
+            "orgStructure": "/org-structure/",
+            "roadmaps": "/roadmaps/",
             "calculator": app_url("ORP_CALCULATOR_URL", "https://153.51.160.244/calculator/"),
             "orbit": app_url("ORP_ORBIT_URL"),
         }
-        print(f"http://127.0.0.1:{args.port}/", flush=True)
+        print(f"http://127.0.0.1:{server.server_port}/", flush=True)
         server.serve_forever()
 
 if __name__ == "__main__":

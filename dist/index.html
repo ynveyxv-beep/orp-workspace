@@ -25,7 +25,7 @@ const make = (tag,text,cls) => Object.assign(document.createElement(tag),{textCo
 const statuses = ['К выполнению','В работе','Готово','На проверке'];
 const stageOrder=[0,1,3,2];
 function nextStages(task){return ({0:[1],1:[0,3],3:[1,2],2:[1]})[task.status].filter(()=>[2,3].includes(task.status)?task.author===state.me:task.assignee===state.me)}
-const sections = {home:['Главная','','⌂'],planner:['Планировщик','Задачи, сроки и приоритеты','▤'],calculatorPlan:['Новый калькулятор','Планирование нагрузки по новой модели Excel',''],calculator:['Калькулятор нагрузки','Показатели отдела и аналитика','▥'],orbit:['Орбита','Отдельный раздел рабочей области','◎']};
+const sections = {home:['Главная','','⌂'],planner:['Планировщик','Задачи, сроки и приоритеты','▤'],roadmaps:['Дорожные карты','Этапы, сроки и контрольные точки',''],orgStructure:['Оргструктура','Организационная структура, роли и метрики',''],calculatorPlan:['Новый калькулятор','Планирование нагрузки по новой модели Excel',''],calculator:['Калькулятор нагрузки','Показатели отдела и аналитика','▥'],orbit:['Орбита','Отдельный раздел рабочей области','◎']};
 function load(key,fallback){try{return JSON.parse(localStorage.getItem('orp-workspace:'+key))??fallback}catch{return fallback}}
 function save(key,value){localStorage.setItem('orp-workspace:'+key,JSON.stringify(value))}
 let tasks=[];
@@ -49,7 +49,7 @@ function render(){
 }
 function showHome(root){
   const grid=make('div','','grid');
-  for(const key of ['planner','calculatorPlan','calculator','orbit']){
+  for(const key of ['planner','roadmaps','calculatorPlan','orgStructure','calculator','orbit']){
     const [title,description,icon]=sections[key];
     const tile=button('','tile',()=>navigate(key));
     const inside=make('div','','inside');
