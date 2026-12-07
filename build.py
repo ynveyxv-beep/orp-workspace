@@ -21,3 +21,5 @@ nav=(root/'shared/access-navigation.js').read_text(encoding='utf-8')
 for filename in ('calculator-plan.html','org-structure.html','roadmaps.html'):
  target=root/'dist'/filename
  target.write_text(target.read_text(encoding='utf-8').replace('</body>','<script>'+nav+'</script></body>'),encoding='utf-8')
+
+(root/'dist/profile.html').write_bytes((root/'profile/index.html').read_bytes())

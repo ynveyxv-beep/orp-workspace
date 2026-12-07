@@ -15,6 +15,7 @@ from urllib.parse import urlsplit, parse_qs
 import workload_state
 import roadmaps
 import access_control as access
+import personal_profile
 
 ROOT = Path(__file__).resolve().parent
 def app_url(name, default=""):
@@ -36,6 +37,7 @@ CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY, title TEXT NOT NULL, du
 CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, owner INTEGER NOT NULL REFERENCES users, title TEXT NOT NULL, starts TEXT NOT NULL, description TEXT NOT NULL DEFAULT "");
 CREATE TABLE IF NOT EXISTS claims(task_id INTEGER REFERENCES tasks, user_id INTEGER REFERENCES users, state TEXT NOT NULL DEFAULT 'pending', PRIMARY KEY(task_id,user_id));
 """
+SCHEMA += personal_profile.SCHEMA
 
 def password_hash(password, salt):
     return hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=16384, r=8, p=1).hex()
@@ -65,7 +67,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        if urlsplit(self.path).path in {"/calculator-plan", "/calculator-plan/", "/org-structure", "/org-structure/", "/roadmaps", "/roadmaps/", "/admin", "/admin/"}:
+        if urlsplit(self.path).path in {"/calculator-plan", "/calculator-plan/", "/org-structure", "/org-structure/", "/roadmaps", "/roadmaps/", "/admin", "/admin/", "/profile", "/profile/"}:
             cookies = SimpleCookie()
             cookies.load(self.headers.get("Cookie", ""))
             token = cookies.get("orp_session")
@@ -80,13 +82,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 return
             route=urlsplit(self.path).path
-            resource='admin' if route.startswith('/admin') else 'roadmaps' if route.startswith('/roadmaps') else 'orgStructure' if route.startswith('/org-structure') else 'calculatorPlan'
+            resource='profile' if route.startswith('/profile') else 'admin' if route.startswith('/admin') else 'roadmaps' if route.startswith('/roadmaps') else 'orgStructure' if route.startswith('/org-structure') else 'calculatorPlan'
             with connect() as db:
-                permitted=access.is_admin(db,authorized) if resource=='admin' else access.allowed(db,authorized,resource,entry=True)
+                permitted=True if resource=='profile' else access.is_admin(db,authorized) if resource=='admin' else access.allowed(db,authorized,resource,entry=True)
             if not permitted:
                 self.reply(403,{'error':'Нет доступа к разделу'})
                 return
-            filename="admin.html" if resource=="admin" else "roadmaps.html" if urlsplit(self.path).path.startswith("/roadmaps") else "org-structure.html" if urlsplit(self.path).path.startswith("/org-structure") else "calculator-plan.html"
+            filename="profile.html" if resource=="profile" else "admin.html" if resource=="admin" else "roadmaps.html" if urlsplit(self.path).path.startswith("/roadmaps") else "org-structure.html" if urlsplit(self.path).path.startswith("/org-structure") else "calculator-plan.html"
             data = (ROOT / "dist" / filename).read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -94,7 +96,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
-        elif urlsplit(self.path).path in {"/workspace-api/state", "/workspace-api/session", "/workspace-api/load-calculation", "/workspace-api/apps", "/workspace-api/roadmaps", "/workspace-api/admin"}:
+        elif urlsplit(self.path).path in {"/workspace-api/state", "/workspace-api/session", "/workspace-api/load-calculation", "/workspace-api/apps", "/workspace-api/roadmaps", "/workspace-api/admin", "/workspace-api/profile"}:
             self.api()
         elif urlsplit(self.path).path in {"/", "/accept-invite/"}:
             data = (ROOT / "dist" / ("invite.html" if urlsplit(self.path).path=="/accept-invite/" else "index.html")).read_bytes()
@@ -112,7 +114,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             size = int(self.headers.get("Content-Length", 0))
-            limit=workload_state.MAX_LOAD_BODY if urlsplit(self.path).path=="/workspace-api/load-calculation" else 65536 if urlsplit(self.path).path=="/workspace-api/admin" else 8192
+            limit=personal_profile.MAX_BODY if urlsplit(self.path).path=="/workspace-api/profile" else workload_state.MAX_LOAD_BODY if urlsplit(self.path).path=="/workspace-api/load-calculation" else 65536 if urlsplit(self.path).path=="/workspace-api/admin" else 8192
             if not 0 < size <= limit or self.headers.get("Transfer-Encoding"):
                 raise ValueError
             body = json.loads(self.rfile.read(size))
@@ -173,6 +175,10 @@ class Handler(BaseHTTPRequestHandler):
         if not access.active(actor):
             raise PermissionError("Войдите в рабочую область")
         route=urlsplit(self.path).path
+        if route == "/workspace-api/profile":
+            result=personal_profile.dispatch(db,actor,key,body,password_hash)
+            if body is None:result['apps']=access.filtered_apps(db,actor,self.server.app_urls)
+            return result, None
         if route == "/workspace-api/admin":
             return access.dispatch(db,actor,body,password_hash), None
         if route == "/workspace-api/roadmaps":
@@ -213,7 +219,7 @@ class Handler(BaseHTTPRequestHandler):
             ctx=access.context(db,actor)
             return {'me':actor['id'],'users':users,'tasks':tasks,'claims':claims,
                     'events':[dict(row) for row in db.execute('SELECT * FROM events WHERE owner=? ORDER BY starts',(actor['id'],))] if access.allowed(db,actor,'planner',entry=True) else [],
-                    'roles':ROLES,'apps':access.filtered_apps(db,actor,self.server.app_urls),'access':ctx,
+                    'profile':personal_profile.card(db,actor),'roles':ROLES,'apps':access.filtered_apps(db,actor,self.server.app_urls),'access':ctx,
                     'sections':[key for key in access.RESOURCES if access.allowed(db,actor,key,entry=True)],'positions':access.POSITIONS}, None
         if self.path == "/workspace-api/events" and body is not None:
             access.require(db,actor,'planner','edit' if body.get('action')=='delete' else 'create',actor['id'])
