@@ -1,0 +1,24 @@
+services:
+  docs:
+    image: ${ONLYOFFICE_IMAGE:-onlyoffice/documentserver:latest}
+    ports:
+      - "127.0.0.1:8093:80"
+    environment:
+      JWT_ENABLED: "true"
+      JWT_SECRET: ${ORP_ONLYOFFICE_JWT_SECRET:?Run start-presentations.py first}
+      JWT_HEADER: AuthorizationJwt
+      JWT_IN_BODY: "true"
+      ALLOW_PRIVATE_IP_ADDRESS: "true"
+    restart: unless-stopped
+    shm_size: 256m
+    stop_grace_period: 60s
+    volumes:
+      - docs_data:/var/www/onlyoffice/Data
+      - docs_lib:/var/lib/onlyoffice
+      - docs_logs:/var/log/onlyoffice
+      - docs_db:/var/lib/postgresql
+volumes:
+  docs_data:
+  docs_lib:
+  docs_logs:
+  docs_db:

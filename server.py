@@ -11,11 +11,13 @@ from datetime import date
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit, parse_qs
+from urllib.parse import urlsplit, parse_qs, quote
 import workload_state
 import roadmaps
 import access_control as access
 import personal_profile
+import presentation_library as presentations
+import transcription_proxy
 
 ROOT = Path(__file__).resolve().parent
 def app_url(name, default=""):
@@ -37,7 +39,7 @@ CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY, title TEXT NOT NULL, du
 CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, owner INTEGER NOT NULL REFERENCES users, title TEXT NOT NULL, starts TEXT NOT NULL, description TEXT NOT NULL DEFAULT "");
 CREATE TABLE IF NOT EXISTS claims(task_id INTEGER REFERENCES tasks, user_id INTEGER REFERENCES users, state TEXT NOT NULL DEFAULT 'pending', PRIMARY KEY(task_id,user_id));
 """
-SCHEMA += personal_profile.SCHEMA
+SCHEMA += personal_profile.SCHEMA + presentations.SCHEMA
 
 def password_hash(password, salt):
     return hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=16384, r=8, p=1).hex()
@@ -55,6 +57,10 @@ def token_key(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 class Handler(BaseHTTPRequestHandler):
+    def log_request(self, code='-', size='-'):
+        # Do not log signed download tokens or other URL query parameters.
+        self.log_message('"%s %s %s" %s %s',self.command,urlsplit(self.path).path,self.request_version,str(code),str(size))
+
     def reply(self, code, value, cookie=None):
         data = json.dumps(value, ensure_ascii=False).encode()
         self.send_response(code)
@@ -67,7 +73,35 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        if urlsplit(self.path).path in {"/calculator-plan", "/calculator-plan/", "/org-structure", "/org-structure/", "/roadmaps", "/roadmaps/", "/admin", "/admin/", "/profile", "/profile/"}:
+        path = urlsplit(self.path).path
+        if path in {'/workspace-api/navigation.js', '/workspace-api/navigation.css'}:
+            name=path.rsplit('/',1)[1]
+            data=(ROOT/'shared'/name).read_bytes()
+            self.send_response(200)
+            self.send_header('Content-Type','text/javascript; charset=utf-8' if name.endswith('.js') else 'text/css; charset=utf-8')
+            self.send_header('Content-Length',str(len(data)))
+            self.send_header('Cache-Control','no-store')
+            self.send_header('X-Content-Type-Options','nosniff')
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if path.startswith('/workspace-assets/'):
+            name = path.removeprefix('/workspace-assets/')
+            if name not in {'login-grid.svg','login-accents.svg','layers.svg','user.svg','lock.svg','eye.svg','Inter.ttf'}:
+                self.send_error(404)
+                return
+            data = (ROOT / 'workspace' / 'assets' / name).read_bytes()
+            self.send_response(200)
+            self.send_header('Content-Type', 'image/svg+xml' if name.endswith('.svg') else 'font/ttf')
+            self.send_header('Content-Length', str(len(data)))
+            self.send_header('Cache-Control', 'no-cache')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if path == '/transcription' or path.startswith('/transcription/'):
+            return transcription_proxy.serve(self, connect, access, ROOT, token_key)
+        if urlsplit(self.path).path in {"/calculator-plan", "/calculator-plan/", "/org-structure", "/org-structure/", "/roadmaps", "/roadmaps/", "/admin", "/admin/", "/profile", "/profile/", "/presentations", "/presentations/"}:
             cookies = SimpleCookie()
             cookies.load(self.headers.get("Cookie", ""))
             token = cookies.get("orp_session")
@@ -78,17 +112,17 @@ class Handler(BaseHTTPRequestHandler):
                 ).fetchone()
             if not access.active(authorized):
                 self.send_response(302)
-                self.send_header("Location", "/")
+                self.send_header("Location", "/?next="+quote(self.path,safe="") if urlsplit(self.path).path.startswith("/presentations") else "/")
                 self.end_headers()
                 return
             route=urlsplit(self.path).path
-            resource='profile' if route.startswith('/profile') else 'admin' if route.startswith('/admin') else 'roadmaps' if route.startswith('/roadmaps') else 'orgStructure' if route.startswith('/org-structure') else 'calculatorPlan'
+            resource='presentations' if route.startswith('/presentations') else 'profile' if route.startswith('/profile') else 'admin' if route.startswith('/admin') else 'roadmaps' if route.startswith('/roadmaps') else 'orgStructure' if route.startswith('/org-structure') else 'calculatorPlan'
             with connect() as db:
                 permitted=True if resource=='profile' else access.is_admin(db,authorized) if resource=='admin' else access.allowed(db,authorized,resource,entry=True)
             if not permitted:
                 self.reply(403,{'error':'Нет доступа к разделу'})
                 return
-            filename="profile.html" if resource=="profile" else "admin.html" if resource=="admin" else "roadmaps.html" if urlsplit(self.path).path.startswith("/roadmaps") else "org-structure.html" if urlsplit(self.path).path.startswith("/org-structure") else "calculator-plan.html"
+            filename="presentations.html" if resource=="presentations" else "profile.html" if resource=="profile" else "admin.html" if resource=="admin" else "roadmaps.html" if urlsplit(self.path).path.startswith("/roadmaps") else "org-structure.html" if urlsplit(self.path).path.startswith("/org-structure") else "calculator-plan.html"
             data = (ROOT / "dist" / filename).read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -96,7 +130,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
-        elif urlsplit(self.path).path in {"/workspace-api/state", "/workspace-api/session", "/workspace-api/load-calculation", "/workspace-api/apps", "/workspace-api/roadmaps", "/workspace-api/admin", "/workspace-api/profile"}:
+        elif urlsplit(self.path).path in {"/workspace-api/state", "/workspace-api/session", "/workspace-api/load-calculation", "/workspace-api/apps", "/workspace-api/roadmaps", "/workspace-api/admin", "/workspace-api/profile", "/workspace-api/presentations"}:
             self.api()
         elif urlsplit(self.path).path in {"/", "/accept-invite/"}:
             data = (ROOT / "dist" / ("invite.html" if urlsplit(self.path).path=="/accept-invite/" else "index.html")).read_bytes()
@@ -105,16 +139,58 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
+        elif urlsplit(self.path).path=='/workspace-api/presentation-file':
+            self.presentation_file()
         else:
             self.send_error(404)
 
+    def presentation_file(self):
+        from urllib.parse import quote
+        cookies=SimpleCookie();cookies.load(self.headers.get('Cookie',''));token=cookies.get('orp_session')
+        db=connect()
+        try:
+            actor=db.execute('SELECT u.* FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token=? AND s.expires>?',(token_key(token.value),int(time.time()))).fetchone() if token else None
+            title,data=presentations.file_data(db,actor,parse_qs(urlsplit(self.path).query),ROOT)
+            self.send_response(200)
+            self.send_header('Content-Type','application/vnd.openxmlformats-officedocument.presentationml.presentation')
+            self.send_header('Content-Disposition',"attachment; filename*=UTF-8''"+quote(title+'.pptx',safe=''))
+            self.send_header('X-Content-Type-Options','nosniff');self.send_header('Cache-Control','no-store')
+            self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data)
+        except PermissionError as e:self.reply(403,{'error':str(e)})
+        except ValueError as e:self.reply(400,{'error':str(e)})
+        finally:db.close()
+
+    def onlyoffice_callback(self,body):
+        db=None;payload=None
+        try:
+            payload=presentations.callback_payload(ROOT,body,self.headers.get('AuthorizationJwt',''))
+            data=presentations.saved_file(ROOT,payload.get('url')) if payload['status'] in (2,6) else None
+            db=connect()
+            with db:
+                db.execute('BEGIN IMMEDIATE')
+                result=presentations.apply_callback(db,parse_qs(urlsplit(self.path).query).get('id',[None])[0],payload,data)
+            self.reply(200,result)
+        except PermissionError:self.reply(403,{'error':1})
+        except Exception:
+            if payload is not None:
+                failure_db=connect()
+                try:
+                    with failure_db:failure_db.execute('UPDATE presentations SET save_error=? WHERE id=? AND active_key=?',('Не удалось сохранить файл из ONLYOFFICE. Предыдущая версия сохранена.',parse_qs(urlsplit(self.path).query).get('id',[None])[0],payload['key']))
+                finally:failure_db.close()
+            self.log_error('ONLYOFFICE callback failed; previous version retained')
+            self.reply(502,{'error':1})
+        finally:
+            if db is not None:db.close()
+
     def do_POST(self):
+        if urlsplit(self.path).path.startswith('/transcription/'):
+            return transcription_proxy.serve(self, connect, access, ROOT, token_key)
         if not self.path.startswith("/workspace-api/") or self.headers.get_content_type() != "application/json":
             self.reply(415, {"error": "Ожидается JSON"})
             return
         try:
             size = int(self.headers.get("Content-Length", 0))
-            limit=personal_profile.MAX_BODY if urlsplit(self.path).path=="/workspace-api/profile" else workload_state.MAX_LOAD_BODY if urlsplit(self.path).path=="/workspace-api/load-calculation" else 65536 if urlsplit(self.path).path=="/workspace-api/admin" else 8192
+            limit=presentations.MAX_BODY if urlsplit(self.path).path=="/workspace-api/presentations" else 131072 if urlsplit(self.path).path=="/workspace-api/onlyoffice-callback" else personal_profile.MAX_BODY if urlsplit(self.path).path=="/workspace-api/profile" else workload_state.MAX_LOAD_BODY if urlsplit(self.path).path=="/workspace-api/load-calculation" else 65536 if urlsplit(self.path).path=="/workspace-api/admin" else 32768 if urlsplit(self.path).path=="/workspace-api/roadmaps" else 8192
             if not 0 < size <= limit or self.headers.get("Transfer-Encoding"):
                 raise ValueError
             body = json.loads(self.rfile.read(size))
@@ -123,7 +199,8 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, UnicodeError):
             self.reply(400, {"error": "Некорректные данные"})
             return
-        self.api(body)
+        if urlsplit(self.path).path=="/workspace-api/onlyoffice-callback":self.onlyoffice_callback(body)
+        else:self.api(body)
 
     def api(self, body=None):
         cookies = SimpleCookie()
@@ -175,6 +252,8 @@ class Handler(BaseHTTPRequestHandler):
         if not access.active(actor):
             raise PermissionError("Войдите в рабочую область")
         route=urlsplit(self.path).path
+        if route == "/workspace-api/presentations":
+            return presentations.dispatch(db,actor,body,ROOT), None
         if route == "/workspace-api/profile":
             result=personal_profile.dispatch(db,actor,key,body,password_hash)
             if body is None:result['apps']=access.filtered_apps(db,actor,self.server.app_urls)
@@ -183,7 +262,7 @@ class Handler(BaseHTTPRequestHandler):
             return access.dispatch(db,actor,body,password_hash), None
         if route == "/workspace-api/roadmaps":
             access.require(db,actor,'roadmaps',entry=True)
-            return roadmaps.dispatch(db, actor, body), None
+            return roadmaps.dispatch(db, actor, body,lambda payload:self.update_task(db,actor,payload)), None
         if route == "/workspace-api/apps" and body is None:
             return access.filtered_apps(db,actor,self.server.app_urls), None
         if route == "/workspace-api/load-calculation":
@@ -273,7 +352,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Описание должно содержать до 10000 символов")
             important = body.get("important") is True
             if action == "create":
-                db.execute("INSERT INTO tasks(title,due,author,assignee,important,created_at,description) VALUES(?,?,?,?,?,?,?)",
+                cursor=db.execute("INSERT INTO tasks(title,due,author,assignee,important,created_at,description) VALUES(?,?,?,?,?,?,?)",
                            (title, due, actor["id"], target, important, int(time.time()), description))
             else:
                 task_id = int(body["id"])
@@ -285,7 +364,7 @@ class Handler(BaseHTTPRequestHandler):
                            (title, due, target, important, description, task["status"] if task["assignee"] == target else 0, task_id))
                 if target is not None:
                     db.execute("UPDATE claims SET state='rejected' WHERE task_id=? AND state='pending'", (task_id,))
-            return
+            return cursor.lastrowid if action=="create" else None
 
         if action in {"approve","reject"}:
             access.require(db,actor,'planner','edit',actor['id'])
@@ -332,6 +411,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--add-user", nargs=2, metavar=("LOGIN", "ROLE"))
     parser.add_argument("--grant-admin", metavar="LOGIN")
+    parser.add_argument("--bind",default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8790)
     parser.add_argument("--secure-cookie", action="store_true")
     args = parser.parse_args()
@@ -339,6 +419,7 @@ def main():
     try:
         with db:
             db.executescript(SCHEMA + workload_state.SCHEMA + roadmaps.SCHEMA)
+            roadmaps.migrate(db)
             access.migrate(db)
             db.commit()
             db.execute('BEGIN IMMEDIATE')
@@ -369,12 +450,13 @@ def main():
                 return
     finally:
         db.close()
-    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+    with ThreadingHTTPServer((args.bind, args.port), Handler) as server:
         server.secure_cookie = args.secure_cookie
         server.app_urls = {
             "calculatorPlan": "/calculator-plan/",
             "orgStructure": "/org-structure/",
             "roadmaps": "/roadmaps/",
+            "presentations": "/presentations/",
             "ocr": app_url("ORP_OCR_URL", "/ocr/"),
             "transcription": app_url("ORP_TRANSCRIPTION_URL", "/transcription/"),
             "calculator": app_url("ORP_CALCULATOR_URL", "https://153.51.160.244/calculator/"),

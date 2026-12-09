@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory() as tmp:
             message=json.loads(line)
             handler=server.Handler.__new__(server.Handler)
             handler.path=message['path']
-            handler.server=SimpleNamespace(secure_cookie=False,app_urls={'roadmaps':'/roadmaps/','calculatorPlan':'/calculator-plan/','orgStructure':'/org-structure/','orbit':'/orbit/'})
+            handler.server=SimpleNamespace(secure_cookie=False,app_urls={'presentations':'/presentations/','roadmaps':'/roadmaps/','calculatorPlan':'/calculator-plan/','orgStructure':'/org-structure/','orbit':'/orbit/'})
             with db:
                 result,cookie=server.Handler.dispatch(handler,db,actor,'test-session',message.get('body'))
             if handler.path=='/workspace-api/login':actor=db.execute('SELECT * FROM users WHERE login=?',(message['body']['login'],)).fetchone()

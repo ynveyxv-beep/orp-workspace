@@ -1,0 +1,20 @@
+[Unit]
+Description=ORP audio transcription
+After=network.target
+
+[Service]
+User=cord
+Group=cord
+WorkingDirectory=/opt/orp-transcription-web
+Environment=PATH=/home/cord/.local/bin:/usr/bin:/bin
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/cord/orp-transcriber/.venv312/bin/python /opt/orp-transcription-web/web.py
+Restart=on-failure
+RestartSec=2
+Nice=5
+UMask=0077
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

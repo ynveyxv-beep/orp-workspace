@@ -13,8 +13,8 @@ with connect() as db:
 with connect() as db:
  server.access.migrate(db)
  server.access.bootstrap_admin(db,'integration')
-with ThreadingHTTPServer(('127.0.0.1',int(os.getenv('ORP_TEST_PORT','0'))),server.Handler) as http:
- http.secure_cookie=False;http.app_urls={'calculatorPlan':'/calculator-plan/','roadmaps':'/roadmaps/','orgStructure':'/org-structure/','calculator':'/calculator/','orbit':'/orbit/'}
+with ThreadingHTTPServer((os.getenv('ORP_TEST_BIND','127.0.0.1'),int(os.getenv('ORP_TEST_PORT','0'))),server.Handler) as http:
+ http.secure_cookie=False;http.app_urls={'calculatorPlan':'/calculator-plan/','presentations':'/presentations/','roadmaps':'/roadmaps/','orgStructure':'/org-structure/','calculator':'/calculator/','orbit':'/orbit/'}
  print(http.server_port,flush=True)
  try:http.serve_forever()
  except KeyboardInterrupt:pass

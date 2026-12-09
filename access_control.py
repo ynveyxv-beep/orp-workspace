@@ -8,14 +8,14 @@ import time
 POSITIONS = {'МС':'Младший специалист','С':'Специалист','ВС':'Ведущий специалист',
              'СС':'Старший специалист','ГС':'Главный специалист','РП1':'Руководитель проекта первого уровня',
              'РП2':'Руководитель проекта второго уровня','РП3':'Руководитель проекта третьего уровня'}
-RESOURCES = {'planner':'Планировщик','roadmaps':'Дорожные карты','calculatorPlan':'Новый калькулятор',
-             'orgStructure':'Оргструктура','calculator':'Прежний калькулятор / Superset','orbit':'Орбита',
-             'ocr':'OCR','transcription':'Расшифровка'}
+RESOURCES = {'presentations':'Презентации','planner':'Планировщик','roadmaps':'Дорожные карты','calculatorPlan':'Калькулятор 2.0',
+             'orgStructure':'Оргструктура','calculator':'Калькулятор 1.0','orbit':'Орбита',
+             'ocr':'OCR','transcription':'Автопротоколирование'}
 ACTIONS = {'view':'Просмотр','create':'Создание','edit':'Изменение','delete':'Удаление',
            'assign':'Назначение','publish':'Публикация'}
 SCOPES = {'own':'Свои записи','team':'Своя команда','department':'Своё подразделение','all':'Весь ОРП'}
 # External applications have their own editor; ORP controls entry, not their inner controls.
-RESOURCE_ACTIONS = {'planner':['view','create','edit','assign','publish'],
+RESOURCE_ACTIONS = {'presentations':['view','create'],'planner':['view','create','edit','assign','publish'],
                     'roadmaps':['view','create','edit','delete','assign'],
                     'calculatorPlan':['view','edit'], 'orgStructure':['view'],
                     'calculator':['view'],'orbit':['view'],'ocr':['view'],'transcription':['view']}
@@ -64,6 +64,12 @@ def migrate(db):
             assign_position_role(db,user['id'],position)
         db.execute('INSERT INTO access_meta VALUES(1,1,1)')
         audit(db,None,'migration',{'version':1})
+    if db.execute('SELECT version FROM access_meta WHERE id=1').fetchone()[0]<2:
+        for role in db.execute("SELECT id FROM access_roles WHERE system_key LIKE 'position:%'").fetchall():
+            for action in ('view','create'):
+                db.execute('INSERT OR IGNORE INTO role_grants VALUES(?,?,?,?)',(role[0],'presentations',action,'all'))
+        db.execute('UPDATE access_meta SET version=2,revision=revision+1 WHERE id=1')
+
 
 def assign_position_role(db,user_id,position):
     role=db.execute('SELECT id FROM access_roles WHERE system_key=?',('position:'+position,)).fetchone()
