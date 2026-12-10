@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Мессенджер · ОРП</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<div class="messenger-shell">
+  <aside class="chat-sidebar">
+    <a class="brand" href="/" aria-label="В рабочую область ОРП"><span class="brand-mark">ОРП</span><span>Рабочая область<small>Команда на связи</small></span></a>
+    <div class="sidebar-heading"><h1>Сообщения</h1><span class="pilot">Пилот</span></div>
+    <button id="new-chat" class="primary new-chat">Новая переписка <span aria-hidden="true">+</span></button>
+    <label class="search"><span id="search-icon"></span><input id="chat-search" type="search" placeholder="Поиск по перепискам" aria-label="Поиск по перепискам"></label>
+    <div class="list-heading">Ваши переписки <span id="room-count">0</span></div>
+    <nav id="chat-list" aria-label="Переписки"><p class="sidebar-empty">Загружаем переписки…</p></nav>
+    <div class="sidebar-footer"><span id="my-avatar" class="avatar small"></span><div><strong id="my-name">Рабочая область ОРП</strong><small>Вход через учётную запись ОРП</small></div></div>
+  </aside>
+  <main class="chat-main">
+    <section id="welcome" class="welcome">
+      <div class="welcome-art" id="welcome-art"></div><span class="eyebrow">МЕССЕНДЖЕР ОРП</span>
+      <h2>Рабочие вопросы.<br>В одной переписке.</h2>
+      <p>Напишите коллеге, соберите команду в группу<br class="desktop-break"> или отправьте документ для обсуждения.</p>
+      <button id="start-chat" class="primary">Начать переписку</button>
+      <div class="welcome-features"><div><strong>Личные чаты</strong><small>Разговор один на один</small></div><div><strong>Группы</strong><small>Команда вокруг задачи</small></div><div><strong>Файлы</strong><small>Документы до 20 МБ</small></div></div>
+      <a href="/" class="return-home">Вернуться в рабочую область</a>
+    </section>
+    <section id="conversation" class="conversation" hidden>
+      <header class="conversation-header"><button id="back" class="icon-button mobile-back" aria-label="К перепискам"></button><span id="room-avatar" class="avatar"></span><div class="conversation-title"><h2 id="room-title"></h2><button id="show-members" class="text-button"></button></div><span id="connection" role="status">Синхронизация…</span></header>
+      <div id="messages" class="messages" role="log" aria-label="История сообщений" aria-live="polite"></div>
+      <div class="compose-wrap"><div id="attachment" class="attachment-preview" hidden><span id="attachment-name"></span><button id="remove-file" class="text-button" aria-label="Убрать вложение">Убрать</button></div>
+        <form id="compose" class="composer"><button id="attach" type="button" class="icon-button" aria-label="Прикрепить файл"></button><input id="file" type="file" hidden><textarea id="message" rows="1" maxlength="8000" placeholder="Напишите сообщение…" aria-label="Текст сообщения"></textarea><button id="send" class="send-button" aria-label="Отправить сообщение"></button></form>
+        <div class="compose-hint"><span>Enter — отправить · Shift + Enter — новая строка</span><span>Файлы до 20 МБ</span></div>
+      </div>
+    </section>
+  </main>
+</div>
+<dialog id="create-dialog"><form id="create-form"><div class="dialog-header"><div><span class="eyebrow">НОВАЯ ПЕРЕПИСКА</span><h2>С кем обсудим?</h2></div><button type="button" class="icon-button close-dialog" aria-label="Закрыть">×</button></div>
+  <div class="segmented"><button id="choose-dm" type="button" aria-pressed="true">Личный чат</button><button id="choose-group" type="button" aria-pressed="false">Группа</button></div>
+  <label id="group-label" class="field" hidden>Название группы<input id="group-name" maxlength="80" placeholder="Например, проектная команда"></label>
+  <label class="field">Участники<input id="people-search" type="search" placeholder="Найти коллегу по имени"></label><div id="people" class="people"></div>
+  <p id="create-error" class="form-error" role="alert"></p><div class="dialog-footer"><span id="selected-count">Выберите коллегу</span><button id="create-submit" class="primary">Открыть чат</button></div>
+</form></dialog>
+<dialog id="members-dialog"><div class="dialog-header"><h2>Участники переписки</h2><button type="button" class="icon-button close-dialog" aria-label="Закрыть">×</button></div><div id="members-list" class="people"></div></dialog>
+<div id="toast" class="toast" role="alert" hidden></div>
+<div id="session-expired" class="session-expired" hidden><div><h2>Войдите в рабочую область</h2><p>Сессия завершилась. Переписки сохранены.</p><a class="primary" href="/?next=%2Fmessenger%2F">Войти в ОРП</a></div></div>
+<script src="app.js"></script>
+</body></html>

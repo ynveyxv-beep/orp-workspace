@@ -7,6 +7,7 @@ import os
 import secrets
 import sqlite3
 import time
+from contextlib import closing
 from datetime import date
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,6 +19,7 @@ import access_control as access
 import personal_profile
 import presentation_library as presentations
 import transcription_proxy
+import messenger_service as messenger
 
 ROOT = Path(__file__).resolve().parent
 def app_url(name, default=""):
@@ -39,7 +41,7 @@ CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY, title TEXT NOT NULL, du
 CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, owner INTEGER NOT NULL REFERENCES users, title TEXT NOT NULL, starts TEXT NOT NULL, description TEXT NOT NULL DEFAULT "");
 CREATE TABLE IF NOT EXISTS claims(task_id INTEGER REFERENCES tasks, user_id INTEGER REFERENCES users, state TEXT NOT NULL DEFAULT 'pending', PRIMARY KEY(task_id,user_id));
 """
-SCHEMA += personal_profile.SCHEMA + presentations.SCHEMA
+SCHEMA += personal_profile.SCHEMA + presentations.SCHEMA + messenger.SCHEMA
 
 def password_hash(password, salt):
     return hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=16384, r=8, p=1).hex()
@@ -74,6 +76,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
+        if path in {'/messenger', '/messenger/'}:
+            cookies=SimpleCookie();cookies.load(self.headers.get('Cookie',''));token=cookies.get('orp_session')
+            with closing(connect()) as db:
+                actor=db.execute('SELECT u.* FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token=? AND s.expires>?',(token_key(token.value),int(time.time()))).fetchone() if token else None
+            if not access.active(actor):
+                self.send_response(302);self.send_header('Location','/?next=%2Fmessenger%2F');self.send_header('Cache-Control','no-store');self.end_headers();return
+            data=(ROOT/'dist/messenger.html').read_bytes()
+            self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data);return
+        if path=='/workspace-api/messenger':
+            return self.api()
+        if path=='/workspace-api/messenger-file':
+            return self.messenger_file()
         if path in {'/workspace-api/navigation.js', '/workspace-api/navigation.css'}:
             name=path.rsplit('/',1)[1]
             data=(ROOT/'shared'/name).read_bytes()
@@ -160,6 +174,19 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as e:self.reply(400,{'error':str(e)})
         finally:db.close()
 
+    def messenger_file(self):
+        cookies=SimpleCookie();cookies.load(self.headers.get('Cookie',''));token=cookies.get('orp_session')
+        with closing(connect()) as db:
+            actor=db.execute('SELECT u.* FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token=? AND s.expires>?',(token_key(token.value),int(time.time()))).fetchone() if token else None
+            try:
+                name,data=messenger.file_data(db,actor,parse_qs(urlsplit(self.path).query).get('id',[''])[0])
+            except PermissionError as e:self.reply(403,{'error':str(e)});return
+            except ValueError as e:self.reply(404,{'error':str(e)});return
+        self.send_response(200);self.send_header('Content-Type','application/octet-stream')
+        self.send_header('Content-Disposition',"attachment; filename*=UTF-8''"+quote(name,safe=''))
+        self.send_header('X-Content-Type-Options','nosniff');self.send_header('Cache-Control','no-store')
+        self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data)
+
     def onlyoffice_callback(self,body):
         db=None;payload=None
         try:
@@ -190,7 +217,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             size = int(self.headers.get("Content-Length", 0))
+            if urlsplit(self.path).path=='/workspace-api/messenger' and size>65536:
+                cookies=SimpleCookie();cookies.load(self.headers.get('Cookie',''));token=cookies.get('orp_session')
+                with closing(connect()) as db:
+                    actor=db.execute('SELECT u.* FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token=? AND s.expires>?',(token_key(token.value),int(time.time()))).fetchone() if token else None
+                if not access.active(actor):
+                    self.close_connection=True;self.reply(403,{'error':'Войдите в рабочую область'});return
             limit=presentations.MAX_BODY if urlsplit(self.path).path=="/workspace-api/presentations" else 131072 if urlsplit(self.path).path=="/workspace-api/onlyoffice-callback" else personal_profile.MAX_BODY if urlsplit(self.path).path=="/workspace-api/profile" else workload_state.MAX_LOAD_BODY if urlsplit(self.path).path=="/workspace-api/load-calculation" else 65536 if urlsplit(self.path).path=="/workspace-api/admin" else 32768 if urlsplit(self.path).path=="/workspace-api/roadmaps" else 8192
+            if urlsplit(self.path).path=='/workspace-api/messenger':limit=messenger.MAX_BODY
             if not 0 < size <= limit or self.headers.get("Transfer-Encoding"):
                 raise ValueError
             body = json.loads(self.rfile.read(size))
@@ -252,6 +286,8 @@ class Handler(BaseHTTPRequestHandler):
         if not access.active(actor):
             raise PermissionError("Войдите в рабочую область")
         route=urlsplit(self.path).path
+        if route == '/workspace-api/messenger':
+            return messenger.dispatch(db,actor,body,parse_qs(urlsplit(self.path).query)), None
         if route == "/workspace-api/presentations":
             return presentations.dispatch(db,actor,body,ROOT), None
         if route == "/workspace-api/profile":

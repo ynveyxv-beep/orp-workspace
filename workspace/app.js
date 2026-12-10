@@ -111,7 +111,7 @@ async function logout(){try{await api('logout',{});state=null;tasks=[];pins=[];c
 $('logout').onclick=logout;
 async function refresh(){state=await api('state');pins=load('pins:'+state.me,[]);tasks=state.tasks.map(task=>({...task,id:String(task.id)}));render()}
 async function change(payload){try{await api('tasks',payload);await refresh()}catch(error){alert(error.message);await refresh().catch(()=>{})}}
-function returnToPresentation(){const next=new URLSearchParams(location.search).get('next');if(!next)return;try{const url=new URL(next,location.origin);if(url.origin===location.origin&&['/presentations/','/transcription/'].includes(url.pathname))location.replace(url.pathname+url.search)}catch{}}
+function returnToPresentation(){const next=new URLSearchParams(location.search).get('next');if(!next)return;try{const url=new URL(next,location.origin);if(url.origin===location.origin&&['/presentations/','/transcription/','/messenger/'].includes(url.pathname))location.replace(url.pathname+url.search)}catch{}}
 function taskEditor(task,creating=false){
   const existing=Boolean(task&&!creating);
   const [a,title]=field('Название','text',true),[b,due]=field('Срок','date',false),[c,important]=field('Очень важная','checkbox',false);

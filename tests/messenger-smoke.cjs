@@ -1,0 +1,34 @@
+const {spawn}=require('node:child_process');
+const path=require('node:path');
+const fs=require('node:fs');
+const assert=require('node:assert/strict');
+const runtime=process.env.ORP_PLAYWRIGHT||path.join(__dirname,'artifacts/vm-check-runtime/node_modules/playwright');
+const {chromium}=require(runtime);
+const root=path.resolve(__dirname,'..'),artifacts=path.join(__dirname,'artifacts/messenger');fs.mkdirSync(artifacts,{recursive:true});
+const fixture=spawn(process.env.PYTHON||'python',['-u','tests/messenger_fixture.py'],{cwd:root,env:{...process.env,ORP_MESSENGER_SEED:'1'},stdio:['ignore','pipe','pipe']});
+const errors=[];fixture.stderr.on('data',()=>{});
+let browser;
+(async()=>{
+ const port=await new Promise((resolve,reject)=>{let buf='';const timer=setTimeout(()=>reject(Error('Fixture startup timed out')),20000);fixture.stdout.on('data',chunk=>{buf+=chunk;const match=buf.match(/^(\d+)\r?\n/);if(match){clearTimeout(timer);resolve(match[1])}});fixture.on('exit',code=>reject(Error('Fixture exited '+code)))});
+ const origin='http://127.0.0.1:'+port;
+ browser=await chromium.launch({executablePath:process.env.CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true,args:['--no-proxy-server','--disable-quic']});
+ const anna=await browser.newContext({viewport:{width:1440,height:940}}),ivan=await browser.newContext(),outsider=await browser.newContext();
+ for(const [context,login] of [[anna,'anna'],[ivan,'ivan'],[outsider,'outsider']]){const r=await context.request.post(origin+'/workspace-api/login',{data:{login,password:'Testing_password_2026'}});assert.equal(r.status(),200)}
+ const page=await anna.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(origin+'/messenger/');
+ await page.getByRole('button',{name:/Проектная команда/}).click();await page.locator('#messages').getByText('Отлично. Документы тоже можно отправлять здесь', {exact:false}).waitFor();
+ await page.screenshot({path:path.join(artifacts,'desktop.png'),fullPage:true});
+ await page.getByRole('button',{name:/Новая переписка/}).click();await page.getByRole('button',{name:'Группа',exact:true}).click();await page.locator('#group-name').fill('Рабочая группа');await page.locator('#people label').filter({hasText:'Иван Соколов'}).click();await page.locator('#people label').filter({hasText:'Мария Волкова'}).click();await page.getByRole('button',{name:'Создать группу',exact:true}).click();await page.locator('#room-title').filter({hasText:'Рабочая группа'}).waitFor();
+ await page.locator('#message').fill('Привет! Проверяем сообщения <script>alert(1)</script>');await page.locator('#send').click();await page.locator('.bubble-text').filter({hasText:'Проверяем сообщения'}).waitFor();
+ let state=await (await anna.request.get(origin+'/workspace-api/messenger')).json();const group=state.rooms.find(r=>r.title==='Рабочая группа');assert(group);
+ let r=await outsider.request.get(origin+'/workspace-api/messenger?room='+group.id);assert.equal(r.status(),403);
+ const peer=await ivan.newPage();peer.on('pageerror',e=>errors.push(e.message));await peer.goto(origin+'/messenger/#'+group.id);await peer.locator('#messages').getByText('Привет! Проверяем сообщения <script>alert(1)</script>',{exact:true}).waitFor();
+ await peer.locator('#message').fill('Сообщение получил');await peer.locator('#message').press('Enter');await page.locator('#messages').getByText('Сообщение получил',{exact:true}).waitFor();
+ await page.locator('#file').setInputFiles({name:'План работы.txt',mimeType:'text/plain',buffer:Buffer.from('Контрольный файл ОРП')});await page.locator('#attachment-name').filter({hasText:'План работы.txt'}).waitFor();await page.locator('#send').click();await peer.getByRole('link',{name:/План работы.txt/}).waitFor();
+ const href=await peer.getByRole('link',{name:/План работы.txt/}).getAttribute('href');r=await ivan.request.get(origin+href);assert.equal(r.status(),200);assert.equal(await r.text(),'Контрольный файл ОРП');assert.match(r.headers()['content-disposition'],/^attachment;/);assert.equal((await outsider.request.get(origin+href)).status(),403);
+ await page.reload();await page.getByRole('link',{name:/План работы.txt/}).waitFor();await page.getByRole('button',{name:/Состав группы/}).click();assert.equal(await page.locator('#members-list .person').count(),3);await page.locator('#members-dialog .close-dialog').click();
+ await page.getByRole('button',{name:/Новая переписка/}).click();await page.locator('#people label').filter({hasText:'Иван Соколов'}).click();await page.getByRole('button',{name:'Открыть чат',exact:true}).click();await page.locator('#room-title').filter({hasText:'Иван Соколов'}).waitFor();await page.locator('#message').fill('Личное сообщение');await page.locator('#send').click();await page.locator('#messages').getByText('Личное сообщение',{exact:true}).waitFor();
+ state=await (await anna.request.get(origin+'/workspace-api/messenger')).json();assert.equal(state.rooms.filter(r=>r.kind==='dm'&&r.members.includes(2)).length,1);
+ await page.setViewportSize({width:390,height:844});await page.screenshot({path:path.join(artifacts,'mobile.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.locator('#back').click();assert(await page.locator('#new-chat').isVisible());
+ const anon=await browser.newContext();const loginPage=await anon.newPage();await loginPage.goto(origin+'/messenger/');assert.match(loginPage.url(),/next=/);await loginPage.locator('input[autocomplete="username"]').fill('anna');await loginPage.locator('input[autocomplete="current-password"]').fill('Testing_password_2026');await loginPage.locator('form button[type="submit"]').click();await loginPage.waitForURL('**/messenger/');
+ assert.deepEqual(errors,[]);console.log(JSON.stringify({ok:true,checks:['groups','direct messages','two-user delivery','file transfer','membership isolation','persistent history','login return','mobile layout'],screenshots:artifacts}));
+})().catch(error=>{console.error(error);process.exitCode=1}).finally(async()=>{if(browser)await browser.close();fixture.kill()});

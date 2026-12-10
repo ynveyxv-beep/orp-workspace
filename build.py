@@ -30,7 +30,9 @@ for filename in ('index.html','invite.html'):
 
 (root/'dist/presentations.html').write_text((root/'presentations/index.html').read_text(encoding='utf-8').replace('<script src="app.js"></script>', '<script>'+(root/'presentations/app.js').read_text(encoding='utf-8').replace('</script','<\\/script')+'</script>'),encoding='utf-8')
 
+(root/'dist/messenger.html').write_text((root/'messenger/index.html').read_text(encoding='utf-8').replace('<link rel="stylesheet" href="style.css">','<style>'+(root/'messenger/style.css').read_text(encoding='utf-8')+'</style>').replace('<script src="app.js"></script>','<script>'+(root/'messenger/app.js').read_text(encoding='utf-8').replace('</script','<\\/script')+'</script>'),encoding='utf-8')
+
 nav=(root/'shared/navigation.js').read_text(encoding='utf-8').replace('</script','<\\/script')
-for filename in ('index.html','calculator-plan.html','org-structure.html','roadmaps.html','admin.html','profile.html','presentations.html'):
+for filename in ('index.html','calculator-plan.html','org-structure.html','roadmaps.html','admin.html','profile.html','presentations.html','messenger.html'):
  target=root/'dist'/filename
  target.write_text(target.read_text(encoding='utf-8').replace('</body>','<script>'+nav+'</script></body>'),encoding='utf-8')
