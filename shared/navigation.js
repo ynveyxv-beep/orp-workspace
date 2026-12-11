@@ -2,13 +2,14 @@
 (function(){
  'use strict';
  if(location.protocol==='file:'||window.top!==window.self||globalThis.OrpNavigation)return;
- const routes=[['home','Главная','/'],['planner','Планировщик','/?section=planner'],['orgStructure','Оргструктура','/org-structure/'],['calculatorPlan','Калькулятор 2.0','/calculator-plan/'],['calculator','Калькулятор 1.0','/calculator/'],['orbit','Орбита','/orbit/'],['transcription','Автопротоколирование','/transcription/'],['presentations','Презентации','/presentations/'],['roadmaps','Дорожные карты','/roadmaps/'],['ocr','OCR','/ocr/'],['profile','Личный кабинет','/profile/'],['admin','Администрирование','/admin/']];
+ const routes=[['home','Главная','/'],['planner','Планировщик','/?section=planner'],['messenger','Мессенджер','/messenger/'],['orgStructure','Оргструктура','/org-structure/'],['calculatorPlan','Калькулятор 2.0','/calculator-plan/'],['calculator','Калькулятор 1.0','/calculator/'],['orbit','Орбита','/orbit/'],['transcription','Автопротоколирование','/transcription/'],['presentations','Презентации','/presentations/'],['roadmaps','Дорожные карты','/roadmaps/'],['ocr','OCR','/ocr/'],['profile','Личный кабинет','/profile/'],['admin','Администрирование','/admin/']];
  const element=(tag,text='',cls='')=>Object.assign(document.createElement(tag),{textContent:text,className:cls});
+ const secondaryKeys=new Set(['roadmaps','ocr','profile','admin']);
  let state=null,root,panel,handle,pinList,links,secondary,monthLabel,days,closeTimer,clickOpen=false,suppressFocus=false,activeOverride=null,cssReady=false,keyboardFocus=false,revision=0;
  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
  const today=Object.fromEntries(parts.filter(p=>p.type!=='literal').map(p=>[p.type,Number(p.value)])),month=new Date(today.year,today.month-1,1);
  function readPins(){try{const value=JSON.parse(localStorage.getItem('orp-workspace:pins:'+state.me));return Array.isArray(value)?value:[]}catch{return []}}
- function allowed(key){return !!state&&(key==='home'||key==='profile'||(key==='admin'?!!state.access.admin:state.sections.includes(key)))}
+ function allowed(key){return !!state&&(key==='home'||key==='profile'||key==='messenger'||(key==='admin'?!!state.access.admin:state.sections.includes(key)))}
  function address(key,fallback){const value=state.apps?.[key]||fallback;try{const url=new URL(value,location.origin);return ['http:','https:'].includes(url.protocol)?url.href:new URL(fallback,location.origin).href}catch{return new URL(fallback,location.origin).href}}
  function currentSection(){if(activeOverride)return activeOverride;if(location.pathname==='/')return new URLSearchParams(location.search).get('section')==='planner'?'planner':'home';return routes.find(([key,,path])=>key!=='home'&&key!=='planner'&&location.pathname.startsWith(new URL(address(key,path)).pathname))?.[0]}
  function open(){if(!state||!root)return;clearTimeout(closeTimer);root.setAttribute('data-open','');panel.inert=false;handle.setAttribute('aria-expanded','true')}
@@ -58,7 +59,7 @@
   mount();state=next;activeOverride=active;if(!state){root.hidden=true;close();return}root.hidden=!cssReady;
   for(const old of document.querySelectorAll('.org-app-rail,details#rail,nav.app-nav'))old.hidden=true;
   links.replaceChildren();const extra=element('nav','','orp-nav-links');extra.setAttribute('aria-label','Дополнительные разделы ОРП');
-  for(const [index,[key,label,path]] of routes.entries()){if(!allowed(key))continue;const a=element('a',label);a.href=address(key,path);a.dataset.section=key;if(currentSection()===key)a.setAttribute('aria-current','page');a.addEventListener('click',()=>close());(index<8?links:extra).append(a)}
+  for(const [key,label,path] of routes){if(!allowed(key))continue;const a=element('a',label);a.href=address(key,path);a.dataset.section=key;if(currentSection()===key)a.setAttribute('aria-current','page');a.addEventListener('click',()=>close());(secondaryKeys.has(key)?extra:links).append(a)}
   const account=element('div','','orp-nav-account');account.append(element('strong',state.profile?.display_label||''),element('span',state.positions?.[state.users?.find(u=>u.id===state.me)?.position]||''));
   secondary.replaceChildren(extra,button('Выйти','orp-nav-soft',async()=>{try{const response=await fetch('/workspace-api/logout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'});if(response.ok)location.assign('/')}catch{}}),account);renderPins();
   const holder=document.querySelector('#account, .top .profile');

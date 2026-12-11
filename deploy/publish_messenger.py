@@ -1,4 +1,4 @@
-"""Publish the hidden messenger from the Git checkout on the existing VM."""
+"""Publish the messenger from the Git checkout on the existing VM."""
 import os
 import re
 import sqlite3
@@ -18,7 +18,7 @@ with sqlite3.connect(ROOT/'workspace.sqlite3') as src,sqlite3.connect(backup/'wo
 candidate=original
 if not re.search(r'location\s+\^~\s+/messenger/\s*\{',candidate):
     candidate+='''
-# Hidden pilot: authenticated page, intentionally absent from the application menu.
+# Messenger pilot: authentication is checked by the workspace server.
 location = /messenger { auth_basic off; auth_request off; return 302 /messenger/; }
 location ^~ /messenger/ {
     auth_basic off;

@@ -77,7 +77,7 @@ class MessengerTests(unittest.TestCase):
             body=dict(action='send',room=room,text='test',client_id=secrets.token_urlsafe(18));body.update(changes)
             with self.assertRaises(ValueError):self.call(**body)
         self.assertEqual(self.db.execute('SELECT count(*) FROM chat_messages').fetchone()[0],0)
-    def test_http_authentication_hidden_page_and_attachment_headers(self):
+    def test_http_authentication_page_and_attachment_headers(self):
         room=self.call(action='dm',members=[2])['room'];self.send(room,file={'name':'пример.html','data':base64.b64encode(b'<script>bad()</script>').decode()})
         file_id=chat.messages(self.db,self.actor(1),room)['messages'][0]['file_id'];token=secrets.token_urlsafe(24)
         self.db.execute('INSERT INTO sessions VALUES(?,?,?)',(server.token_key(token),1,int(time.time())+600));self.db.commit()
@@ -95,8 +95,6 @@ class MessengerTests(unittest.TestCase):
                 e.exception.close()
                 with urlopen(Request(url,headers={'Cookie':'orp_session='+token})) as response:
                     self.assertEqual(response.headers['Content-Type'],'application/octet-stream');self.assertTrue(response.headers['Content-Disposition'].startswith('attachment;'));self.assertEqual(response.read(),b'<script>bad()</script>')
-                handler=server.Handler.__new__(server.Handler);handler.server=SimpleNamespace(secure_cookie=False,app_urls={});handler.path='/workspace-api/apps';handler.headers={}
-                self.assertNotIn('messenger',str(handler.dispatch(self.db,self.actor(1),'',None)))
             finally:http.shutdown();thread.join()
 
 if __name__=='__main__':unittest.main()

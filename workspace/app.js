@@ -52,6 +52,11 @@ function showHome(root){
     org.title=structure?.variant||'Оргструктура';
     org.append(make('span','ОРГСТРУКТУРА','eyebrow'),make('strong','Структура отдела'),make('p','Направления, модули и роли'),make('small','План на конец 2027 года'),make('b',structure?.modules?new Intl.NumberFormat('ru').format(structure.modules)+' модуля':'Открыть структуру'));grid.append(org);
   }
+  if(sectionAllowed('messenger')){
+    const messenger=make('a','','messenger-feature');messenger.href='/messenger/';messenger.setAttribute('aria-label','Открыть мессенджер');
+    const content=make('div');content.append(make('span','КОМАНДА ОРП','eyebrow'),make('strong','Мессенджер'),make('p','Личные переписки, группы и обмен файлами'));
+    messenger.append(content,make('span','Открыть переписки →','messenger-open'));grid.append(messenger);
+  }
   if(!grid.children.length){const empty=make('p','Доступные вам приложения находятся в меню разделов.');grid.append(empty)}
   root.append(grid);
   const shelf=make('section','','quick-links'),head=make('div','','row');head.append(make('h2','Быстрые ссылки'),button('+ Добавить ссылку','soft-button',addLink));shelf.append(head);
@@ -88,16 +93,17 @@ const stageOrder=[0,1,3,2];
 function nextStages(task){if(!can('planner','edit',state.me))return [];return ({0:[1],1:[0,3],3:[1,2],2:[1]})[task.status].filter(()=>[2,3].includes(task.status)?task.author===state.me:task.assignee===state.me)}
 const sections = {presentations:['Презентации','Совместная работа со слайдами',''],profile:['Личный кабинет','Профиль и настройки',''],admin:['Администрирование','Пользователи, роли и доступы',''],home:['Главная','','⌂'],planner:['Планировщик','Задачи, сроки и приоритеты','▤'],roadmaps:['Дорожные карты','Этапы, сроки и контрольные точки',''],orgStructure:['Оргструктура','Организационная структура, роли и метрики',''],calculatorPlan:['Калькулятор 2.0','Планирование нагрузки по новой модели Excel',''],calculator:['Калькулятор 1.0','Показатели отдела и аналитика','▥'],orbit:['Орбита','Отдельный раздел рабочей области','◎'],ocr:['OCR','Обработка документов',''],transcription:['Автопротоколирование','Протоколы совещаний','']};
 function load(key,fallback){try{return JSON.parse(localStorage.getItem('orp-workspace:'+key))??fallback}catch{return fallback}}
+sections.messenger=['Мессенджер','Личные переписки, группы и обмен файлами',''];
 function save(key,value){localStorage.setItem('orp-workspace:'+key,JSON.stringify(value))}
 let tasks=[];
 let pins=[];
 let links=load('links',[]);
 let page=new URLSearchParams(location.search).get('section')==='planner'?'planner':'home';
 function button(text,cls,action){const node=make('button',text,cls);node.type='button';node.onclick=action;return node}
-function navigate(key){if(key==='profile'){location.assign('/profile/');return}if(key==='admin'){location.assign('/admin/');return}if(!sectionAllowed(key))return;const url=state?.apps?.[key];if(url){location.assign(url);return}page=key;if(key==='planner')category='mine';globalThis.OrpNavigation?.close();render()}
+function navigate(key){if(key==='profile'){location.assign('/profile/');return}if(key==='admin'){location.assign('/admin/');return}if(!sectionAllowed(key))return;const url=key==='messenger'?'/messenger/':state?.apps?.[key];if(url){location.assign(url);return}page=key;if(key==='planner')category='mine';globalThis.OrpNavigation?.close();render()}
 let state=null, category='mine';
 const current=()=>state.users.find(user=>user.id===state.me);
-function sectionAllowed(key){return !!state&&(key==='home'||key==='profile'||(key==='admin'?state.access.admin:state.sections.includes(key)))}
+function sectionAllowed(key){return !!state&&(key==='home'||key==='profile'||key==='messenger'||(key==='admin'?state.access.admin:state.sections.includes(key)))}
 function can(resource,action,target=state?.me){if(state?.access?.admin)return true;return !!state?.access?.grants.some(g=>g.resource===resource&&g.action===action&&(g.scope==='all'||target===state.me||g.scope==='team'&&state.access.team.includes(target)||g.scope==='department'&&current().department!==null&&state.users.find(u=>u.id===target)?.department===current().department))}
 
 const username=id=>state.users.find(user=>user.id===id)?.login||'Не назначен';
