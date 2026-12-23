@@ -8,3 +8,4 @@ onlyoffice.local.json
 onlyoffice.local.env
 .venv/
 transcription/.state/
+dist/orbit/

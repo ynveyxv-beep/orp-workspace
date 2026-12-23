@@ -20,6 +20,7 @@ import personal_profile
 import presentation_library as presentations
 import transcription_proxy
 import messenger_service as messenger
+import orbit_service
 
 ROOT = Path(__file__).resolve().parent
 def app_url(name, default=""):
@@ -76,6 +77,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
+        if path == '/orbit' or path.startswith('/orbit/'):
+            return orbit_service.serve(self, connect, access, ROOT, token_key)
         if path in {'/messenger', '/messenger/'}:
             cookies=SimpleCookie();cookies.load(self.headers.get('Cookie',''));token=cookies.get('orp_session')
             with closing(connect()) as db:
@@ -496,7 +499,7 @@ def main():
             "ocr": app_url("ORP_OCR_URL", "/ocr/"),
             "transcription": app_url("ORP_TRANSCRIPTION_URL", "/transcription/"),
             "calculator": app_url("ORP_CALCULATOR_URL", "https://153.51.160.244/calculator/"),
-            "orbit": app_url("ORP_ORBIT_URL"),
+            "orbit": app_url("ORP_ORBIT_URL", "/orbit/"),
         }
         print(f"http://127.0.0.1:{server.server_port}/", flush=True)
         server.serve_forever()
