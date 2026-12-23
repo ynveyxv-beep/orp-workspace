@@ -6,6 +6,7 @@ from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import logging
+from math import isfinite
 from pathlib import Path
 import re
 import secrets
@@ -36,6 +37,7 @@ RESULT_TTL = 24 * 60 * 60
 JOB_PATH = re.compile(r"/api/jobs/([a-zA-Z0-9_-]{32})")
 PROTOCOL_PATH = re.compile(JOB_PATH.pattern + r"/protocol")
 REVIEW_PATH = re.compile(JOB_PATH.pattern + r"/review")
+PARTICIPANTS_PATH = re.compile(JOB_PATH.pattern + r"/participants")
 PDF_PATH = re.compile(JOB_PATH.pattern + r"/pdf")
 ACTIVE_JOBS = "state IN ('uploading', 'queued', 'processing') OR protocol_state IN ('queued', 'processing')"
 SCHEMA = """
@@ -50,6 +52,7 @@ PROTOCOL_COLUMNS = {
     "protocol": "TEXT",
     "protocol_error": "TEXT",
     "review": "TEXT",
+    "participants": "TEXT",
 }
 
 
@@ -61,6 +64,19 @@ class ProtocolRequestError(JobError):
     def __init__(self, status, message):
         super().__init__(message)
         self.status = status
+
+
+def format_timed_transcript(segments):
+    lines = []
+    for segment in segments:
+        text = segment["text"]
+        start = segment.get("start")
+        if type(start) in (int, float) and isfinite(start) and start >= 0:
+            hours, remainder = divmod(int(start), 3600)
+            minutes, seconds = divmod(remainder, 60)
+            text = f"[{hours:02d}:{minutes:02d}:{seconds:02d}] {text}"
+        lines.append(text)
+    return "\n".join(lines)
 
 
 class Jobs:
@@ -162,27 +178,27 @@ class Jobs:
     def get(self, job_id, owner, *, protocol_only=False):
         fields = "protocol_state, protocol, protocol_error"
         if not protocol_only:
-            fields = "id, name, state, text, elapsed, error, " + fields
+            fields = "id, name, state, text, segments, elapsed, error, participants, " + fields
         with self.db() as db:
             job = db.execute(f"SELECT {fields} FROM jobs WHERE id = ? AND owner = ? AND updated >= ?", (job_id, owner, time.time() - RESULT_TTL)).fetchone()
         if job:
             result = dict(job)
             if result["protocol"]:
                 result["protocol"] = json.loads(result["protocol"])
+            segments = result.pop("segments", None)
+            if segments:
+                result["timed_text"] = format_timed_transcript(json.loads(segments))
+            if not protocol_only:
+                result["participants"] = review.participant_roster(result["participants"])
             return result
 
 
 class Transcriber:
     def __init__(self, project, model_dir, threads, max_hours):
-        sys.path.insert(0, str(project))
-        from transcribe import load_models, transcribe_recording
-
-        self.load_models = load_models
-        self.transcribe_recording = transcribe_recording
+        self.program = project / "transcribe.py"
         self.model_dir = model_dir
         self.threads = threads
         self.max_hours = max_hours
-        self.models = None
 
     def __call__(self, directory):
         audio = directory / "audio.wav"
@@ -202,10 +218,23 @@ class Transcriber:
                 raise JobError("В файле нет аудио.")
             if frames > max_seconds * stream.getframerate():
                 raise JobError(f"Запись длиннее допустимого лимита — {self.max_hours} ч.")
-        if self.models is None:
-            self.models = self.load_models(self.model_dir, self.threads)
-        model, vad_path = self.models
-        return self.transcribe_recording(audio, model, vad_path, batch_size=8)
+        # A short-lived recognizer process releases its model and Torch thread
+        # pools before Qwen starts. Repeated uploads also get fresh Torch setup.
+        result_path = directory / "recognition.json"
+        try:
+            subprocess.run([
+                sys.executable, str(self.program), "--model-dir", str(self.model_dir),
+                "--threads", str(self.threads), "transcribe", str(audio),
+                "--batch-size", "8", "--format", "json", "--output", str(result_path),
+            ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                timeout=max(600, self.max_hours * 3600 * 4))
+            result = json.loads(result_path.read_text(encoding="utf-8"))
+            if not isinstance(result, dict) or not isinstance(result.get("text"), str) or not isinstance(result.get("segments"), list) or not isinstance(result.get("processing_seconds"), (int, float)):
+                raise ValueError("Invalid recognizer result")
+            return result
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError, ValueError) as error:
+            logging.warning("Отдельный процесс распознавания не завершился (%s).", type(error).__name__)
+            raise JobError("Не удалось расшифровать запись. Проверьте доступность модели распознавания и повторите попытку.") from error
 
 
 def work_loop(jobs, changed, transcribe):
@@ -216,27 +245,36 @@ def work_loop(jobs, changed, transcribe):
             changed.wait(timeout=15)
             continue
         job_id = job["id"]
+        label = job_id[:8]
         if job["state"] == "done":
+            started = time.monotonic()
+            logging.info("[%s] Запускаем Qwen для свода (%d символов).", label, len(job["text"] or ""))
             try:
                 segments = json.loads(job["segments"]) if job["segments"] else None
                 result = generate_protocol(job["text"], segments)
             except ProtocolError as error:
+                logging.warning("[%s] Сбой свода через Qwen. %s", label, error)
                 jobs.finish_protocol(job_id, error=str(error))
             except Exception as error:
-                logging.error("Protocol failed for job %s (%s)", job_id, type(error).__name__)
+                logging.error("[%s] Сбой свода через Qwen (%s).", label, type(error).__name__)
                 jobs.finish_protocol(job_id, error="Не удалось сформировать протокол. Попробуйте ещё раз.")
             else:
                 jobs.finish_protocol(job_id, protocol=result)
+                logging.info("[%s] Свод готов за %.1f сек.", label, time.monotonic() - started)
             continue
+        logging.info("[%s] Начинаем подготовку и распознавание аудио в GigaAM.", label)
         try:
             result = transcribe(jobs.directory(job_id))
         except JobError as error:
+            logging.warning("[%s] Распознавание остановлено. %s", label, error)
             jobs.finish(job_id, error=str(error))
         except Exception:
-            logging.exception("Transcription failed for job %s", job_id)
+            logging.exception("[%s] Сбой распознавания в GigaAM.", label)
             jobs.finish(job_id, error="Не удалось расшифровать запись. Попробуйте загрузить её ещё раз.")
         else:
             jobs.finish(job_id, text=result["text"], segments=result["segments"], elapsed=result["processing_seconds"])
+            logging.info("[%s] Расшифровка готова за %.1f сек. Фрагментов с таймкодами %d.",
+                         label, result["processing_seconds"], len(result["segments"] or ()))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -281,17 +319,24 @@ class Handler(BaseHTTPRequestHandler):
             return
         reviewed = REVIEW_PATH.fullmatch(path) or PDF_PATH.fullmatch(path)
         if reviewed:
+            exporting_pdf = path.endswith('/pdf')
             try:
                 document = review.read(self.server.jobs, reviewed[1], self.owner())
-                if PDF_PATH.fullmatch(path):
+                if exporting_pdf:
                     from urllib.parse import parse_qs
-                    revision = parse_qs(urlsplit(self.path).query).get('revision', [str(document['revision'])])[0]
+                    params = parse_qs(urlsplit(self.path).query)
+                    revision = params.get('revision', [str(document['revision'])])[0]
                     if revision != str(document['revision']):
                         raise review.ReviewError(409, 'Свод изменился. Обновите предпросмотр перед скачиванием.')
-                    self.send_content(200, review.pdf(document), 'application/pdf')
+                    draft = params.get('preview') == ['1'] and not review.confirmed(document)
+                    result = review.pdf(document, draft=draft)
+                    logging.info("[%s] Сформирован %s.", reviewed[1][:8], 'черновик PDF' if draft else 'итоговый PDF')
+                    self.send_content(200, result, 'application/pdf')
                 else:
                     self.reply(200, document)
             except review.ReviewError as error:
+                if exporting_pdf:
+                    logging.warning("[%s] Запрос PDF завершился с HTTP %d.", reviewed[1][:8], error.status)
                 self.reply(error.status, {'error': str(error)})
             return
         protocol_path = PROTOCOL_PATH.fullmatch(path)
@@ -305,8 +350,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlsplit(self.path).path
-        reviewed = REVIEW_PATH.fullmatch(path)
-        if reviewed:
+        participants = PARTICIPANTS_PATH.fullmatch(path)
+        edit = participants or REVIEW_PATH.fullmatch(path)
+        if edit:
             try:
                 if self.headers.get_content_type() != 'application/json' or self.headers.get('Transfer-Encoding'):
                     raise review.ReviewError(415, 'Ожидается JSON.')
@@ -320,7 +366,8 @@ class Handler(BaseHTTPRequestHandler):
                     body = json.loads(self.rfile.read(size))
                 except (ValueError, UnicodeError):
                     raise review.ReviewError(400, 'Не удалось прочитать изменения.')
-                result = review.write(self.server.jobs, reviewed[1], self.owner(), body)
+                write = review.write_participants if participants else review.write
+                result = write(self.server.jobs, edit[1], self.owner(), body)
                 self.reply(200, result)
             except review.ReviewError as error:
                 self.reply(error.status, {'error': str(error)})
@@ -367,6 +414,7 @@ class Handler(BaseHTTPRequestHandler):
             jobs.discard(job_id)
             self.reply(400, {"error": "Не удалось загрузить файл. Попробуйте ещё раз."})
             return
+        logging.info("[%s] Аудио в очереди на распознавание (%.1f МиБ).", job_id[:8], size / (1024 * 1024))
         self.server.changed.set()
         self.reply(202, {"id": job_id, "name": name, "state": "queued"})
 

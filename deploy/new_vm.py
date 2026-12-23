@@ -34,7 +34,8 @@ def http_server(address, redirect):
 '''
 
 
-def https_server(address):
+def https_server(address, services=False):
+    extra = 'include /etc/nginx/orp-services-public.conf;' if services else ''
     return f'''server {{
     listen 443 ssl;
     server_name {address};
@@ -45,6 +46,7 @@ def https_server(address):
     client_body_timeout 600s;
     access_log /var/log/nginx/orp-access.log orp_private;
     error_log /var/log/nginx/orp-error.log;
+    {extra}
     location / {{
         proxy_pass http://127.0.0.1:18791;
         proxy_http_version 1.1;
@@ -63,6 +65,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--ip', required=True)
     p.add_argument('--https', action='store_true', help='Enable TLS after obtaining the certificate')
+    p.add_argument('--services', action='store_true', help='Publish ONLYOFFICE and the legacy calculator proxy')
     args = p.parse_args()
     address = str(ipaddress.IPv4Address(args.ip))
     account = pwd.getpwuid(os.getuid()).pw_name
@@ -102,14 +105,27 @@ WantedBy=multi-user.target
     run('sudo','-n','systemctl','restart','orp-workspace')
 
     # Avoid logging signed URLs or invitation tokens in access logs.
-    install('log_format orp_private \'$remote_addr [$time_local] "$request_method $uri $server_protocol" $status $body_bytes_sent\';\n',
+    install('log_format orp_private \'$remote_addr [$time_local] "$request_method $uri $server_protocol" $status $body_bytes_sent\';\n'
+            'map $http_upgrade $orp_office_connection { default upgrade; "" close; }\n',
             '/etc/nginx/conf.d/orp-private-log.conf')
+    services = args.services or Path('/etc/nginx/orp-services-public.conf').is_file()
+    if services:
+        install((ROOT/'deploy/nginx-services-public.conf').read_text(),'/etc/nginx/orp-services-public.conf')
+        install('''server {
+    listen 172.17.0.1:18794;
+    server_name _;
+    access_log off;
+    location = /workspace-api/presentation-file { proxy_pass http://127.0.0.1:18791; }
+    location = /workspace-api/onlyoffice-callback { client_max_body_size 128k; proxy_pass http://127.0.0.1:18791; }
+    location / { return 404; }
+}
+''','/etc/nginx/conf.d/orp-office-internal.conf')
     site = Path('/etc/nginx/sites-available/orp-workspace')
     previous = site.read_text() if site.exists() else None
     link = Path('/etc/nginx/sites-enabled/orp-workspace')
     if link.exists() and link.resolve() != site:
         p.error('Existing nginx symlink points elsewhere; refusing to replace it')
-    install(http_server(address,args.https)+(https_server(address) if args.https else ''), site)
+    install(http_server(address,args.https)+(https_server(address,services) if args.https else ''), site)
     if not link.exists():run('sudo','-n','ln','-s',str(site),str(link))
     try:
         run('sudo','-n','nginx','-t')

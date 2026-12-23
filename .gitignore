@@ -9,3 +9,5 @@ onlyoffice.local.env
 .venv/
 transcription/.state/
 dist/orbit/
+inference.local.env
+superset.local.env

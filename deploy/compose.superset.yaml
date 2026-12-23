@@ -1,0 +1,44 @@
+name: orp-superset
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${ORP_POSTGRES_DB:?Restore or configure the database}
+      POSTGRES_USER: ${ORP_POSTGRES_USER:?Restore or configure the database}
+      POSTGRES_PASSWORD: ${ORP_POSTGRES_PASSWORD:?Restore or configure the database}
+    restart: unless-stopped
+    volumes:
+      - data:/var/lib/postgresql/data
+    networks:
+      default:
+        aliases:
+          - orp-demo-postgres
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  superset:
+    image: orp-superset-runtime:6.1.0
+    build:
+      context: ../../orp-calculator/superset/pilot
+    environment:
+      SUPERSET_CONFIG_PATH: /opt/orp-auth/superset_config.py
+      SUPERSET_HOME: /app/superset_home
+      SUPERSET_SECRET_KEY: ${ORP_SUPERSET_SECRET:?Restore or configure the metadata key}
+      ORP_EDITOR_TOKEN: ${ORP_EDITOR_TOKEN:?Configure trusted proxy access}
+      ORP_EDITOR_USERNAME: orp_editor
+      ORP_ADMIN_PASSWORD: ${ORP_ADMIN_PASSWORD:?Configure a bootstrap password}
+    entrypoint: [bash, /opt/orp-auth/init.sh]
+    ports:
+      - "127.0.0.1:8088:8088"
+    volumes:
+      - metadata:/app/superset_home
+      - ./superset:/opt/orp-auth:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+volumes:
+  data:
+  metadata:

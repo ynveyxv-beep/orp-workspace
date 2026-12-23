@@ -7,7 +7,7 @@ from contextlib import closing
 from http.cookies import SimpleCookie
 from urllib.parse import quote, urlsplit
 
-API = re.compile(r'/transcription/api/(limits|jobs(?:/[A-Za-z0-9_-]{32}(?:/(?:protocol|review|pdf))?)?)$')
+API = re.compile(r'/transcription/api/(limits|jobs(?:/[A-Za-z0-9_-]{32}(?:/(?:protocol|review|participants|pdf))?)?)$')
 FILES = {'/transcription/vendor/pdf.min.mjs': ('vendor/pdf.min.mjs', 'text/javascript; charset=utf-8'), '/transcription/vendor/pdf.worker.min.mjs': ('vendor/pdf.worker.min.mjs', 'text/javascript; charset=utf-8'), '/transcription/': ('index.html', 'text/html; charset=utf-8'), '/transcription/app.js': ('app.js', 'text/javascript; charset=utf-8'), '/transcription/style.css': ('style.css', 'text/css; charset=utf-8'), '/transcription/fonts/Inter.ttf': ('fonts/Inter.ttf', 'font/ttf')}
 
 

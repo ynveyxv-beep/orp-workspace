@@ -6,10 +6,53 @@
 <section class="hero"><h1>Автопротоколирование</h1><p>Загрузите запись совещания, чтобы получить краткий свод.</p><div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></section>
 <section class="upload panel" aria-labelledby="audio-title"><h2 id="audio-title">Аудиозапись</h2><div class="drop-zone" id="drop-zone"><span class="upload-plus" id="upload-plus" aria-hidden="true">+</span><div class="file-info"><strong id="file-name">Перетащите аудиофайл сюда</strong><p id="file-formats">AAC, M4A, MP3, WAV, FLAC, OGG, OPUS, WebM</p><p id="limits">До 256 МБ и 3 часов</p></div><button id="pick" class="primary" type="button">Выбрать файл</button><input id="file-input" type="file" accept=".aac,.m4a,.mp3,.wav,.flac,.ogg,.opus,.webm" hidden></div></section>
 <div id="status" class="status" role="status" hidden></div><progress id="progress" max="100" aria-label="Загрузка аудиозаписи" hidden></progress>
+<section class="panel participants-panel" aria-labelledby="participants-title">
+  <h2 id="participants-title">Участники совещания</h2>
+  <p>Добавьте участников до загрузки или во время обработки. ФИО достаточно, остальные поля можно оставить пустыми.</p>
+  <form id="participants-form" novalidate>
+    <div id="participants-rows"></div>
+    <div class="participants-actions">
+      <button id="add-participant" class="outline" type="button">Добавить участника</button>
+      <button id="save-participants" class="primary" type="submit" hidden>Сохранить участников</button>
+      <span id="participants-status" role="status"></span>
+    </div>
+  </form>
+</section>
+<div id="workflow-guide" class="workflow-guide" hidden>
+  <div role="status"><strong id="guide-title"></strong><p id="guide-text"></p></div>
+  <button id="guide-action" class="soft" type="button" hidden></button>
+</div>
 <div class="columns">
 <section class="panel summary-panel" aria-labelledby="summary-title"><h2 id="summary-title">Краткий свод</h2><div class="empty-summary" id="empty"><div class="sheet" aria-hidden="true"><i></i><i></i><i></i></div><p id="empty-label">Здесь появится краткий свод по записи</p><button id="retry" class="soft" type="button" hidden>Повторить формирование</button></div><div class="review" id="review" hidden></div></section>
-<aside class="preview-column"><section class="panel preview-panel"><div class="preview-heading"><h2>Предпросмотр PDF</h2><span id="preview-badge" class="badge" hidden></span></div><div class="a4" id="pdf-placeholder"><div id="pdf-empty"><strong>PDF пока не готов</strong><p>Загрузите аудиозапись, чтобы получить свод.</p></div><div class="pdf-draft" id="pdf-draft" hidden><small>Рабочая область ОРП</small><h3>ПРОТОКОЛ СОВЕЩАНИЯ</h3><p id="pdf-title"></p><h4>Обсуждение</h4><div class="lines"><i></i><i></i><i></i></div><h4>Решения</h4><div class="lines"><i></i><i></i><i></i></div><h4>Поручения</h4><div class="lines"><i></i><i></i><i></i></div><small class="draft-note">Предпросмотр обновится после подтверждения свода</small></div></div><div id="pdf-rendered" hidden><canvas id="pdf-canvas" aria-label="Предпросмотр подтверждённого протокола"></canvas><div class="pdf-pager"><button id="pdf-prev" type="button" class="outline" aria-label="Предыдущая страница PDF">‹</button><span id="pdf-page"></span><button id="pdf-next" type="button" class="outline" aria-label="Следующая страница PDF">›</button></div></div></section><button id="download-pdf" class="download" type="button" disabled>Скачать в PDF</button></aside>
+<aside class="preview-column">
+  <section class="panel preview-panel">
+    <div class="preview-heading">
+      <h2>Предпросмотр PDF</h2>
+      <div class="preview-actions">
+        <span id="preview-badge" class="badge" hidden></span>
+        <button id="expand-pdf" class="outline" type="button" aria-haspopup="dialog" aria-controls="pdf-dialog" hidden>Развернуть</button>
+      </div>
+    </div>
+    <div class="a4" id="pdf-placeholder">
+      <div id="pdf-empty"><strong>PDF пока не готов</strong><p>Загрузите аудиозапись, чтобы получить свод.</p></div>
+      <div class="pdf-draft" id="pdf-draft" hidden><small>Рабочая область ОРП</small><h3>ПРОТОКОЛ СОВЕЩАНИЯ</h3><p id="pdf-title"></p><small class="draft-note" id="pdf-preview-note" role="status">Готовим предпросмотр…</small><button class="soft" id="retry-pdf" type="button" hidden>Повторить просмотр</button></div>
+    </div>
+    <div id="pdf-rendered-home"><div id="pdf-rendered" hidden>
+      <canvas id="pdf-canvas" aria-label="Предпросмотр протокола" title="Дважды нажмите, чтобы развернуть или свернуть"></canvas>
+      <div class="pdf-pager"><button id="pdf-prev" type="button" class="outline" aria-label="Предыдущая страница PDF">‹</button><span id="pdf-page"></span><button id="pdf-next" type="button" class="outline" aria-label="Следующая страница PDF">›</button></div>
+    </div></div>
+  </section>
+  <button id="download-pdf" class="download" type="button" aria-describedby="pdf-download-hint" disabled>Скачать в PDF</button>
+  <p class="pdf-download-hint" id="pdf-download-hint" role="status" hidden></p>
+</aside>
 </div>
 <details class="transcript-panel" id="transcript-panel" hidden><summary>Полная расшифровка записи</summary><textarea id="transcript" rows="10" readonly aria-label="Полная расшифровка"></textarea><button id="download-text" class="soft" type="button">Скачать текст</button></details>
-<footer>Аудио удаляется после обработки. Текст доступен 24 часа.</footer>
-</main></body></html>
+<footer>Аудио удаляется после обработки. Расшифровка и протокол доступны 24 часа.</footer>
+</main>
+<dialog id="pdf-dialog" class="pdf-dialog" aria-labelledby="pdf-dialog-title">
+  <div class="pdf-dialog-inner">
+    <header class="pdf-dialog-header"><h2 id="pdf-dialog-title">Предпросмотр PDF</h2><button id="close-pdf" class="outline" type="button" autofocus>Закрыть</button></header>
+    <div id="pdf-expanded-content" class="pdf-expanded-content"></div>
+  </div>
+</dialog>
+</body></html>
